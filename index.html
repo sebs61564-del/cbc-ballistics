@@ -52,7 +52,7 @@ function calculate(){
  if(!candidates.length){document.getElementById('results').innerHTML='<p>No solution found up to '+maxCharges+' powder charges. Increase the maximum charge or check your calibration and coordinates.</p>';return;}
  const inBand=candidates.filter(c=>c.high>=50&&c.high<=70);
  let chosen;
- if(inBand.length){chosen=inBand.reduce((a,b)=>Math.abs(a.high-preferred)<=Math.abs(b.high-preferred)?a:b);}
+ if(inBand.length){chosen=inBand[0];}
  else {chosen=candidates.reduce((a,b)=>Math.abs(a.high-preferred)<=Math.abs(b.high-preferred)?a:b);}
  const exactBand=inBand.includes(chosen);
  document.getElementById('results').innerHTML=
