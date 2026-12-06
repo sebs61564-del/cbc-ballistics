@@ -46,6 +46,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .metric span{display:block;color:var(--muted);font-size:.78rem}
 .metric strong{display:block;color:var(--accent);font-size:1.25rem;margin-top:3px;overflow-wrap:anywhere}
 .result-details{margin-top:13px;padding:13px;border-radius:10px;background:#101b25;color:var(--muted)}
+.trajectory-wrap{margin-top:16px;padding:14px;background:#101b25;border:1px solid var(--line);border-radius:12px}.trajectory-scroll{overflow-x:auto}.trajectory-chart{display:block;width:100%;min-width:520px;height:auto}.trajectory-legend{display:flex;flex-wrap:wrap;gap:9px 16px;margin-top:10px;font-size:.82rem;color:var(--muted)}.legend-item{display:flex;align-items:center;gap:6px}.legend-swatch{width:19px;height:4px;border-radius:4px;display:inline-block}.trajectory-table{margin-top:12px}.trajectory-table tr.selected{background:#1c3831}.trajectory-table tr.selected td{color:var(--accent2)}
 table{width:100%;border-collapse:collapse;margin-top:8px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.86rem}
 th{color:var(--muted);font-weight:650}
@@ -70,7 +71,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="eyebrow">Create Big Cannons · aiming tool</div>
 <h1>Ballistics Calculator</h1>
 <p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
-<div class="version"><span class="dot"></span> Website version 1.3 · CBC 5.11.7 · Minecraft 1.21.1</div>
+<div class="version"><span class="dot"></span> Website version 1.4 · CBC 5.11.7 · Minecraft 1.21.1</div>
 </header>
 
 <section class="panel">
@@ -222,6 +223,37 @@ function simulateRange(initialSpeed,angleDeg,landingY,physicsValues,maxTicks){
   }
   return null;
 }
+function sampleTrajectory(initialSpeed,angleDeg,landingY,physicsValues,maxTicks){
+  const rad=angleDeg*Math.PI/180;let vx=initialSpeed*Math.cos(rad),vy=initialSpeed*Math.sin(rad),x=0,y=0;
+  const points=[[0,0]],max=maxTicks||3600;
+  for(let tick=0;tick<max;tick++){
+    const speed=Math.hypot(vx,vy);if(speed<0.00001)break;
+    let dragForce=physicsValues.drag*speed;if(physicsValues.quadratic)dragForce*=speed;
+    dragForce=Math.min(dragForce,speed);
+    const ax=-(vx/speed)*dragForce,ay=-(vy/speed)*dragForce-physicsValues.g;
+    const nx=x+vx+0.5*ax,ny=y+vy+0.5*ay,nvx=vx+ax,nvy=vy+ay;
+    if(y>landingY&&ny<=landingY&&nvy<0){const f=(y-landingY)/(y-ny);points.push([x+(nx-x)*f,landingY]);return points;}
+    x=nx;y=ny;vx=nvx;vy=nvy;if(tick%2===0)points.push([x,y]);
+    if(y<landingY-500&&vy<0)break;
+  }return null;
+}
+function renderTrajectoryGraph(paths,targetRange,targetHeight){
+  const colors=['#8ed4b5','#f0bd70','#91b9f2','#df9ad4','#e58d8d','#b6d78b','#c4a6f5','#74d4d0','#e6a46f','#a8c5db','#d2d47c','#e5a8b7'];
+  const pts=paths.flatMap(p=>p.points),maxX=Math.max(targetRange,...pts.map(p=>p[0]),1)*1.05;
+  const minY=Math.min(targetHeight,...pts.map(p=>p[1]),0)-3,maxY=Math.max(0,...pts.map(p=>p[1]),targetHeight)+5;
+  const W=800,H=340,L=62,R=20,T=18,B=48,iw=W-L-R,ih=H-T-B;
+  const X=x=>L+x/maxX*iw,Y=y=>T+(maxY-y)/(maxY-minY)*ih;
+  let svg='<svg class="trajectory-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Side view graph of projectile trajectories">';
+  for(let i=0;i<=5;i++){
+    const x=maxX*i/5,px=X(x),y=minY+(maxY-minY)*i/5,py=Y(y);
+    svg+='<line x1="'+px+'" y1="'+T+'" x2="'+px+'" y2="'+(H-B)+'" stroke="#34495a"/><text x="'+px+'" y="'+(H-B+20)+'" fill="#b1c0cb" font-size="11" text-anchor="middle">'+x.toFixed(0)+'</text><line x1="'+L+'" y1="'+py+'" x2="'+(W-R)+'" y2="'+py+'" stroke="#34495a"/><text x="'+(L-9)+'" y="'+(py+4)+'" fill="#b1c0cb" font-size="11" text-anchor="end">'+y.toFixed(0)+'</text>';
+  }
+  svg+='<line x1="'+L+'" y1="'+Y(0)+'" x2="'+(W-R)+'" y2="'+Y(0)+'" stroke="#8293a0" stroke-dasharray="5 5"/><line x1="'+X(targetRange)+'" y1="'+T+'" x2="'+X(targetRange)+'" y2="'+(H-B)+'" stroke="#efbd70" stroke-dasharray="5 5"/><circle cx="'+X(targetRange)+'" cy="'+Y(targetHeight)+'" r="6" fill="#efbd70" stroke="#fff"/>';
+  paths.forEach((p,i)=>{const xy=p.points.map(v=>X(v[0]).toFixed(1)+','+Y(v[1]).toFixed(1)).join(' ');svg+='<polyline points="'+xy+'" fill="none" stroke="'+colors[i%colors.length]+'" stroke-width="'+(p.selected?4:2.4)+'" opacity="'+(p.selected?1:.82)+'" stroke-linecap="round" stroke-linejoin="round"/>';});
+  svg+='<text x="'+(L+iw/2)+'" y="'+(H-7)+'" fill="#edf4f8" font-size="12" text-anchor="middle">Horizontal distance from cannon (blocks)</text><text transform="translate(15 '+(T+ih/2)+') rotate(-90)" fill="#edf4f8" font-size="12" text-anchor="middle">Height relative to muzzle (blocks)</text></svg>';
+  const legend=paths.map((p,i)=>'<span class="legend-item"><i class="legend-swatch" style="background:'+colors[i%colors.length]+'"></i>'+p.charge+' charge · '+p.angle.toFixed(2)+'°'+(p.selected?' · recommended':'')+'</span>').join('');
+  return '<div class="trajectory-wrap"><h3>Trajectory graph</h3><p class="small">Side view. The dashed vertical line marks target distance and the dot marks target height. Paths are idealized simulations and do not account for terrain or block collisions.</p><div class="trajectory-scroll">'+svg+'</div><div class="trajectory-legend">'+legend+'</div></div>';
+}
 function readShots(){
   return Array.from(byId('calibrationRows').rows).map(row=>({
     charge:Number(row.querySelector('.shot-charge').value),
@@ -354,18 +386,23 @@ function calculate(){
   if(!candidates.length){result.className='status bad';result.textContent='No trajectory reached the target within '+maxCharges+' charges. Increase the charge limit, recalibrate, or check the target height and coordinates.';return;}
   const all=candidates.map(c=>({...c,high:c.roots[c.roots.length-1],low:c.roots[0]}));
   const preferredCandidates=all.filter(c=>c.high.angle>=50&&c.high.angle<=Math.min(70,maxPitch));
-  let chosen;
-  if(preferredCandidates.length)chosen=preferredCandidates[0];
-  else chosen=all.reduce((best,c)=>Math.abs(c.high.angle-preferred)<Math.abs(best.high.angle-preferred)?c:best);
+  let chosen=preferredCandidates.length?preferredCandidates[0]:all.reduce((best,c)=>Math.abs(c.high.angle-preferred)<Math.abs(best.high.angle-preferred)?c:best);
+  const chosenAngle=chosen.high.angle;
+  let options=all.flatMap(c=>c.roots.map(root=>({charge:c.charge,angle:root.angle,time:root.time,range:root.range,selected:c.charge===chosen.charge&&Math.abs(root.angle-chosenAngle)<0.2})));
+  options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);options=options.slice(0,12);
+  if(!options.some(o=>o.selected)){options[options.length-1]={charge:chosen.charge,angle:chosenAngle,time:chosen.high.time,range:chosen.high.range,selected:true};options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);}
+  const paths=options.map(o=>({...o,points:sampleTrajectory(baseSpeedPerCharge*o.charge,o.angle,dy,phys,3600)})).filter(o=>o.points);
   result.className='status';
   result.innerHTML='<div class="result-grid">'+
     '<div class="metric"><span>Recommended yaw</span><strong>'+yaw.toFixed(2)+'°</strong></div>'+
-    '<div class="metric"><span>Recommended pitch</span><strong>'+chosen.high.angle.toFixed(2)+'°</strong></div>'+
+    '<div class="metric"><span>Recommended pitch</span><strong>'+chosenAngle.toFixed(2)+'°</strong></div>'+
     '<div class="metric"><span>Powder charge</span><strong>'+chosen.charge+'</strong></div>'+
     '<div class="metric"><span>Estimated flight time</span><strong>'+chosen.high.time.toFixed(2)+' s</strong></div>'+
-    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Low-arc option at the same charge: '+chosen.low.angle.toFixed(2)+'°<br>Estimated muzzle speed at this charge: '+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick<br>'+
-    (preferredCandidates.length?'Selected the lowest charge with a high-arc solution in the 50°–'+Math.min(70,maxPitch).toFixed(1)+'° band.':'No solution was in the 50°–'+Math.min(70,maxPitch).toFixed(1)+'° band; selected the available high arc closest to '+preferred+'°.')+'<br>Maximum allowed cannon pitch: '+maxPitch.toFixed(1)+'°.'+
-    '</div>';
+    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Available solutions: '+all.reduce((n,c)=>n+c.roots.length,0)+' across '+all.length+' charge count(s). Showing up to 12 paths, including low- and high-arc solutions when available.<br>Estimated muzzle speed at recommended charge: '+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick<br>Maximum allowed cannon pitch: '+maxPitch.toFixed(1)+'°.</div>'+
+    renderTrajectoryGraph(paths,horizontal,dy)+
+    '<div class="trajectory-wrap"><h3>Other possible firing paths</h3><p class="small">Each row is a charge-and-angle combination that reaches the target in the model. Higher charges may create steeper arcs, but use more propellant.</p><div class="table-wrap"><table class="trajectory-table"><thead><tr><th>Charge</th><th>Pitch above horizontal</th><th>Flight time</th><th>Peak height above muzzle</th><th>Selection</th></tr></thead><tbody>'+
+    paths.map(o=>'<tr class="'+(o.selected?'selected':'')+'"><td>'+o.charge+'</td><td>'+o.angle.toFixed(2)+'°</td><td>'+o.time.toFixed(2)+' s</td><td>'+Math.max(...o.points.map(p=>p[1])).toFixed(1)+' blocks</td><td>'+(o.selected?'Recommended':'Alternative')+'</td></tr>').join('')+
+    '</tbody></table></div></div>';
 }
 function clearCalibration(){
   byId('calibrationRows').innerHTML='';
