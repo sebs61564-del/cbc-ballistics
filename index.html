@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CBC Ballistics Calculator</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#1a2431;--line:#334155;--text:#e8eef7;--muted:#a8b5c7;--accent:#75c6a3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:28px 18px}h1,h2{line-height:1.2}h1{margin-bottom:6px}p{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}label{display:block;color:var(--muted);font-size:.9rem}input,select,button{width:100%;margin-top:5px;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0e1722;color:var(--text);font:inherit}button{background:var(--accent);color:#102019;font-weight:700;border:0;cursor:pointer;margin-top:14px}.result{font-size:1.15rem;color:var(--accent);font-weight:700}.small{font-size:.85rem}.warn{border-left:3px solid #d9a441;padding-left:12px}.actions{display:flex;gap:10px;flex-wrap:wrap}.actions button{flex:1;min-width:160px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+</style></head>
+<body><main>
+<h1>Create Big Cannons — Ballistics Calculator</h1>
+<p>Coordinate-based aiming helper for CBC. Treat results as starting estimates; calibrate in your own world and cannon setup.</p>
+<section class="panel"><h2>1. Cannon and target coordinates</h2><div class="grid">
+<label>Cannon X<input id="cx" type="number" value="0"></label><label>Cannon Y<input id="cy" type="number" value="64"></label><label>Cannon Z<input id="cz" type="number" value="0"></label>
+<label>Target X<input id="tx" type="number" value="0"></label><label>Target Y<input id="ty" type="number" value="64"></label><label>Target Z<input id="tz" type="number" value="100"></label>
+</div><button onclick="calculate()">Calculate aim</button></section>
+<section class="panel"><h2>2. Results</h2><div id="results" aria-live="polite">Enter coordinates and calculate.</div><p class="small">Yaw convention: Minecraft-style horizontal direction, with 0° toward +Z and 90° toward −X. Verify the direction convention for your cannon mount.</p></section>
+<section class="panel"><h2>3. Calibration</h2><p>Enter the measured range from a test shot at a known charge. The scale factor adjusts the simple range estimate for later shots.</p><div class="grid">
+<label>Test charge (units)<input id="testCharge" type="number" min="0.1" step="0.1" value="4"></label><label>Measured range (blocks)<input id="testRange" type="number" min="0" step="0.1" value="100"></label><label>Estimated base speed<input id="speed" type="number" min="0.1" step="0.1" value="2"></label><label>Gravity<input id="gravity" type="number" min="0.01" step="0.01" value="0.08"></label>
+</div><button onclick="calibrate()">Apply calibration</button><p id="calibrationStatus" class="small">No calibration applied yet.</p></section>
+<section class="panel"><h2>4. Save your setup</h2><div class="actions"><button onclick="saveSetup()">Save settings to JSON</button><button onclick="document.getElementById('loadFile').click()">Load settings JSON</button><input id="loadFile" type="file" accept=".json,application/json" hidden onchange="loadSetup(event)"></div></section>
+<p class="warn small">Important: CBC projectile behavior can vary with cannon construction, barrel length, projectile type, propellant, and game/mod version. This page uses a simplified idealized model and does not claim exact in-game physics. A 3-block barrel is assumed only as a reference; change and calibrate values to match your build.</p>
+</main>
+<script>
+let calibration=1;
+const n=id=>Number(document.getElementById(id).value);
+function calculate(){
+ const dx=n('tx')-n('cx'),dy=n('ty')-n('cy'),dz=n('tz')-n('cz');
+ const horizontal=Math.hypot(dx,dz),distance=Math.hypot(horizontal,dy);
+ const yaw=((Math.atan2(-dx,dz)*180/Math.PI)%360+360)%360;
+ const directPitch=Math.atan2(dy,horizontal)*180/Math.PI;
+ const g=n('gravity'),v=n('speed')*calibration;
+ let pitch=directPitch,rangeEstimate=0,charge=0,flight=0;
+ if(horizontal>0&&v>0&&g>0){
+  const disc=v**4-g*(g*horizontal**2+2*dy*v**2);
+  if(disc>=0){
+   const tan=(v*v-Math.sqrt(disc))/(g*horizontal);
+   pitch=Math.atan(tan)*180/Math.PI;
+   const rad=pitch*Math.PI/180;
+   flight=horizontal/(v*Math.cos(rad));
+   rangeEstimate=v*v*Math.sin(2*rad)/g;
+  } else {rangeEstimate=v*v/g;}
+ }
+ charge=horizontal>0?Math.sqrt(horizontal/Math.max(1,rangeEstimate))*4:0;
+ document.getElementById('results').innerHTML='<p class="result">Yaw: '+yaw.toFixed(2)+'°</p><p class="result">Estimated pitch: '+pitch.toFixed(2)+'°</p><p>Horizontal distance: '+horizontal.toFixed(2)+' blocks<br>3D distance: '+distance.toFixed(2)+' blocks<br>Rough starting charge: '+charge.toFixed(1)+' units<br>Estimated flight time: '+(flight?flight.toFixed(2)+' s':'not solved')+'</p><p class="small">Direct line-of-sight pitch: '+directPitch.toFixed(2)+'°. Use this as a fallback if the simplified trajectory model cannot solve the shot.</p>';
+}
+function calibrate(){const c=n('testCharge'),r=n('testRange'),s=n('speed');if(c<=0||r<=0||s<=0){alert('Enter positive values for test charge, measured range, and base speed.');return;}calibration=r/(s*c);document.getElementById('calibrationStatus').textContent='Calibration factor applied: '+calibration.toFixed(4)+'. Recalculate your shot.';}
+function values(){const ids=['cx','cy','cz','tx','ty','tz','testCharge','testRange','speed','gravity'];const o={};ids.forEach(id=>o[id]=n(id));o.calibration=calibration;return o;}
+function saveSetup(){const blob=new Blob([JSON.stringify(values(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cbc-ballistics-setup.json';a.click();URL.revokeObjectURL(a.href);}
+function loadSetup(e){const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{try{const o=JSON.parse(reader.result);Object.keys(o).forEach(k=>{const el=document.getElementById(k);if(el)el.value=o[k];});if(Number.isFinite(o.calibration))calibration=o.calibration;document.getElementById('calibrationStatus').textContent='Settings loaded.';calculate();}catch(err){alert('That file is not a valid calculator settings JSON.');}};reader.readAsText(f);}
+</script></body></html>
