@@ -86,7 +86,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="eyebrow">Create Big Cannons · aiming tool</div>
 <h1>Ballistics Calculator</h1>
 <p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
-<div class="version"><span class="dot"></span> Website version 2.0 · CBC 5.11.7 · Minecraft 1.21.1</div>
+<div class="version"><span class="dot"></span> Website version 2.1 · CBC 5.11.7 · Minecraft 1.21.1</div>
 </header>
 
 <section class="panel">
@@ -137,7 +137,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 
 <section class="panel" id="gearshiftPanel">
 <div class="section-head"><span class="step">4</span><h2>Sequenced Gearshift settings</h2></div>
-<p class="small">Automatic settings for both cannon axes. Your gearing is 1 input-shaft rotation to 1/8 cannon rotation, so each setting is <strong>desired angle × 4</strong>, then run that same setting twice. Each individual activation must stay within ±360°.</p>
+<p class="small">Automatic settings for both cannon axes. Your gearing is 1 input-shaft rotation to 1/8 cannon rotation. The calculator starts with 2 activations, then uses 3 or 4 if needed to keep every activation within ±360°.</p>
 <div class="gear-grid">
 <div class="gear-card">
 <h3>Yaw gearshift</h3>
@@ -146,7 +146,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <input id="yawGearManual" type="number" step="0.1" value="0" disabled aria-label="Manual yaw angle in degrees">
 <div class="gear-big" id="yawGearValue">—</div>
 <div class="small">Degrees per activation</div>
-<div class="gear-steps"><div class="gear-step"><small>ACTIVATION 1</small><strong id="yawGearStep1">—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong id="yawGearStep2">—</strong></div></div>
+<div class="gear-steps" id="yawGearSteps"><div class="gear-step"><small>ACTIVATION 1</small><strong>—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong>—</strong></div></div>
 <div class="gear-status" id="yawGearStatus" aria-live="polite">Calculate an aim solution to populate.</div>
 <button class="secondary" type="button" onclick="copyGearSettings('yaw')">Copy yaw settings</button>
 </div>
@@ -157,12 +157,12 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <input id="pitchGearManual" type="number" step="0.1" value="0" disabled aria-label="Manual pitch angle in degrees">
 <div class="gear-big" id="pitchGearValue">—</div>
 <div class="small">Degrees per activation</div>
-<div class="gear-steps"><div class="gear-step"><small>ACTIVATION 1</small><strong id="pitchGearStep1">—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong id="pitchGearStep2">—</strong></div></div>
+<div class="gear-steps" id="pitchGearSteps"><div class="gear-step"><small>ACTIVATION 1</small><strong>—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong>—</strong></div></div>
 <div class="gear-status" id="pitchGearStatus" aria-live="polite">Calculate an aim solution to populate.</div>
 <button class="secondary" type="button" onclick="copyGearSettings('pitch')">Copy pitch settings</button>
 </div>
 </div>
-<p class="note" style="margin-top:14px">The two activations are identical: angle × 4, then repeat. If one activation exceeds 360° in either direction, the calculator warns you instead of silently changing the requested movement.</p>
+<p class="note" style="margin-top:14px">All activations for an axis use the same signed setting. The calculator uses 2, 3, or 4 activations as needed; if even 4 would exceed 360°, it displays an out-of-range warning.</p>
 <div class="small" id="gearCopyStatus" aria-live="polite"></div>
 </section>
 
@@ -423,19 +423,24 @@ function renderGearAxis(axis){
   const manual=Number(byId(axis+'GearManual').value);
   const chosen=manualOn&&Number.isFinite(manual)?manual:angle;
   gearAngles[axis]=Number.isFinite(chosen)?chosen:null;
-  const value=byId(axis+'GearValue'),step1=byId(axis+'GearStep1'),step2=byId(axis+'GearStep2'),status=byId(axis+'GearStatus');
-  if(!Number.isFinite(chosen)){value.textContent=step1.textContent=step2.textContent='—';status.className='gear-status';status.textContent='No valid angle yet.';return;}
-  const setting=chosen*4,formatted=(setting>0?'+':'')+setting.toFixed(2)+'°';
-  value.textContent=formatted;step1.textContent=formatted;step2.textContent=formatted;
-  if(Math.abs(setting)>360.000001){status.className='gear-status warn';status.textContent='OUT OF RANGE: this activation exceeds the ±360° Sequenced Gearshift limit.';}
-  else{status.className='gear-status';status.textContent='Within limit. Activate twice to complete '+chosen.toFixed(2)+'° of cannon rotation.';}
+  const value=byId(axis+'GearValue'),steps=byId(axis+'GearSteps'),status=byId(axis+'GearStatus');
+  if(!Number.isFinite(chosen)){value.textContent='—';steps.innerHTML='<div class="gear-step"><small>ACTIVATION 1</small><strong>—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong>—</strong></div>';status.className='gear-status';status.textContent='No valid angle yet.';return;}
+  const totalSetting=chosen*8;
+  const activations=Math.max(2,Math.min(4,Math.ceil(Math.abs(totalSetting)/360)));
+  const setting=totalSetting/activations,formatted=(setting>0?'+':'')+setting.toFixed(2)+'°';
+  value.textContent=formatted+' × '+activations;
+  steps.innerHTML=Array.from({length:activations},(_,i)=>'<div class="gear-step"><small>ACTIVATION '+(i+1)+'</small><strong>'+formatted+'</strong></div>').join('');
+  if(Math.abs(setting)>360.000001){status.className='gear-status warn';status.textContent='OUT OF RANGE: even 4 activations would exceed the ±360° Sequenced Gearshift limit.';}
+  else{status.className='gear-status';status.textContent='Within limit. Run '+activations+' identical activations to complete '+chosen.toFixed(2)+'° of cannon rotation.';}
 }
 function updateGearAxis(axis,angle){gearBaseAngles[axis]=Number.isFinite(angle)?angle:null;renderGearAxis(axis);}
 function copyGearSettings(axis){
   const angle=gearAngles[axis];
   if(!Number.isFinite(angle)){byId('gearCopyStatus').textContent='Calculate an aim solution first.';return;}
-  const setting=angle*4;
-  const content=axis.toUpperCase()+' GEARSHIFT\nSetting per activation: '+setting.toFixed(2)+' degrees\nActivation 1: '+setting.toFixed(2)+' degrees\nActivation 2: '+setting.toFixed(2)+' degrees\nDesired cannon rotation: '+angle.toFixed(2)+' degrees';
+  const totalSetting=angle*8;
+  const activations=Math.max(2,Math.min(4,Math.ceil(Math.abs(totalSetting)/360)));
+  const setting=totalSetting/activations;
+  const content=axis.toUpperCase()+' GEARSHIFT\nActivations: '+activations+'\nSetting per activation: '+setting.toFixed(2)+' degrees\n'+Array.from({length:activations},(_,i)=>'Activation '+(i+1)+': '+setting.toFixed(2)+' degrees').join('\n')+'\nDesired cannon rotation: '+angle.toFixed(2)+' degrees';
   const fallback=()=>{const area=document.createElement('textarea');area.value=content;document.body.appendChild(area);area.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}area.remove();byId('gearCopyStatus').textContent=ok?'Copied '+axis+' settings.':'Clipboard unavailable; copy the displayed values manually.';};
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(content).then(()=>byId('gearCopyStatus').textContent='Copied '+axis+' settings.').catch(fallback);}else fallback();
 }
