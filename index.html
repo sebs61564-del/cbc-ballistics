@@ -86,7 +86,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="eyebrow">Create Big Cannons · aiming tool</div>
 <h1>Ballistics Calculator</h1>
 <p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
-<div class="version"><span class="dot"></span> Website version 2.2 · CBC 5.11.7 · Minecraft 1.21.1</div>
+<div class="version"><span class="dot"></span> Website version 2.3 · CBC 5.11.7 · Minecraft 1.21.1</div>
 </header>
 
 <section class="panel">
@@ -109,7 +109,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <select id="projectile" onchange="applyProjectilePreset()">
 <option value="ap_shell">AP Shell</option><option value="he_shell">HE Shell</option><option value="ap_shot">AP Shot</option><option value="shot">Solid Shot</option>
 </select></label>
-<label><span class="field-label">Preferred high-arc pitch <button class="info" type="button" data-title="Preferred pitch" data-help="This is the preferred conventional elevation angle above horizontal. The calculator looks for a high-arc solution near this value. It defaults to 60 degrees, within a medium-high 50–70 degree band." onclick="showInfo(this)">i</button></span><input id="preferredAngle" type="number" min="10" max="85" step="1" value="60"></label>
+<label><span class="field-label">Preferred peak height (blocks) <button class="info" type="button" data-title="Preferred trajectory peak height" data-help="This is how high above the cannon muzzle you would like the projectile's highest point to be, measured in blocks. It is a preference, not a hard limit: the calculator chooses the available trajectory whose peak is closest to this value. If the requested height is impossible, it uses the nearest available path instead of reporting no solution." onclick="showInfo(this)">i</button></span><input id="preferredPeak" type="number" min="0" max="10000" step="1" value="50"></label>
 <label><span class="field-label">Maximum cannon pitch <button class="info" type="button" data-title="Maximum cannon pitch" data-help="The steepest elevation your actual cannon or mount can physically reach, measured above horizontal. The calculator will never recommend a shot above this angle. Set this to your cannon's real limit; it can vary with the cannon mount or build. If your CBC display uses 90 degrees for horizontal, convert its displayed maximum using physics pitch = 90 - displayed angle." onclick="showInfo(this)">i</button></span><input id="maxPitch" type="number" min="1" max="60" step="0.5" value="60"></label>
 <label><span class="field-label">Maximum powder charges <button class="info" type="button" data-title="Maximum charges" data-help="The calculator tests integer charge counts from 1 up to this limit and chooses the lowest charge that can reach the target on a suitable high arc. This assumes launch speed scales linearly with charge count; real cannon and propellant setups should be checked against additional calibration shots." onclick="showInfo(this)">i</button></span><input id="maxCharges" type="number" min="1" max="32" step="1" value="16"></label>
 </div>
@@ -460,7 +460,7 @@ function calculate(){
   const dx=num('tx')-num('cx'),dy=num('ty')-num('cy'),dz=num('tz')-num('cz');
   const horizontal=Math.hypot(dx,dz),distance=Math.hypot(horizontal,dy);
   const yaw=((Math.atan2(dx,-dz)*180/Math.PI)%360+360)%360;
-  const preferred=Math.min(85,Math.max(10,num('preferredAngle')||60));
+  const preferredPeak=Math.max(0,Math.min(10000,num('preferredPeak')||50));
   const maxCharges=Math.min(32,Math.max(1,Math.floor(num('maxCharges')||16)));
   const maxPitch=Math.min(60,Math.max(1,num('maxPitch')||60));
   const phys=physics();
@@ -472,23 +472,28 @@ function calculate(){
     if(roots.length)candidates.push({charge,roots});
   }
   if(!candidates.length){result.className='status bad';result.textContent='No trajectory reached the target within '+maxCharges+' charges. Increase the charge limit, recalibrate, or check the target height and coordinates.';return;}
-  const all=candidates.map(c=>({...c,high:c.roots[c.roots.length-1],low:c.roots[0]}));
-  const preferredCandidates=all.filter(c=>c.high.angle>=50&&c.high.angle<=Math.min(70,maxPitch));
-  let chosen=preferredCandidates.length?preferredCandidates[0]:all.reduce((best,c)=>Math.abs(c.high.angle-preferred)<Math.abs(best.high.angle-preferred)?c:best);
-  const chosenAngle=chosen.high.angle;
+  const all=candidates.flatMap(c=>c.roots.map(root=>{
+    const points=sampleTrajectory(baseSpeedPerCharge*c.charge,root.angle,dy,phys,3600);
+    return points?{charge:c.charge,angle:root.angle,time:root.time,range:root.range,points,peak:Math.max(...points.map(p=>p[1]))}:null;
+  })).filter(Boolean);
+  if(!all.length){result.className='status bad';result.textContent='The calculator found firing angles, but could not simulate their trajectories. Check the physics settings.';return;}
+  all.sort((a,b)=>Math.abs(a.peak-preferredPeak)-Math.abs(b.peak-preferredPeak)||a.charge-b.charge||b.angle-a.angle);
+  const chosen=all[0];
+  const chosenAngle=chosen.angle;
   updateGearAxis('yaw',signedYaw(yaw));
   updateGearAxis('pitch',chosenAngle);
-  let options=all.flatMap(c=>c.roots.map(root=>({charge:c.charge,angle:root.angle,time:root.time,range:root.range,selected:c.charge===chosen.charge&&Math.abs(root.angle-chosenAngle)<0.2})));
-  options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);options=options.slice(0,12);
-  if(!options.some(o=>o.selected)){options[options.length-1]={charge:chosen.charge,angle:chosenAngle,time:chosen.high.time,range:chosen.high.range,selected:true};options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);}
-  const paths=options.map(o=>({...o,points:sampleTrajectory(baseSpeedPerCharge*o.charge,o.angle,dy,phys,3600)})).filter(o=>o.points);
+  const options=all.slice().sort((a,b)=>a.charge-b.charge||b.angle-a.angle).slice(0,12);
+  if(!options.some(o=>o===chosen)){options[options.length-1]=chosen;options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);}
+  options.forEach(o=>o.selected=o===chosen);
+  const paths=options;
   result.className='status';
   result.innerHTML='<div class="result-grid">'+
     '<div class="metric"><span>Recommended yaw</span><strong>'+yaw.toFixed(2)+'°</strong></div>'+
     '<div class="metric"><span>Selected pitch</span><strong id="selectedPitch">'+chosenAngle.toFixed(2)+'°</strong></div>'+
     '<div class="metric"><span>Selected powder charge</span><strong id="selectedCharge">'+chosen.charge+'</strong></div>'+
-    '<div class="metric"><span>Estimated flight time</span><strong id="selectedTime">'+chosen.high.time.toFixed(2)+' s</strong></div>'+
-    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Available solutions: '+all.reduce((n,c)=>n+c.roots.length,0)+' across '+all.length+' charge count(s). Showing up to 12 paths, including low- and high-arc solutions when available.<br>Selected muzzle speed: <strong id="selectedSpeed">'+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick</strong><br>Maximum allowed cannon pitch: '+maxPitch.toFixed(1)+'°.</div>'+
+    '<div class="metric"><span>Estimated flight time</span><strong id="selectedTime">'+chosen.time.toFixed(2)+' s</strong></div>'+
+    '<div class="metric"><span>Selected peak height</span><strong id="selectedPeak">'+chosen.peak.toFixed(1)+' blocks</strong></div>'+
+    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Available solutions: '+all.reduce((n,c)=>n+c.roots.length,0)+' across '+all.length+' charge count(s). Showing up to 12 paths, including low- and high-arc solutions when available.<br>Selected muzzle speed: <strong id="selectedSpeed">'+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick</strong><br>Preferred peak: '+preferredPeak.toFixed(1)+' blocks above muzzle · actual peak differs by '+Math.abs(chosen.peak-preferredPeak).toFixed(1)+' blocks.<br>Maximum allowed cannon pitch: '+maxPitch.toFixed(1)+'°.</div>'+
     renderTrajectoryGraph(paths,horizontal,dy)+
     '<div class="trajectory-wrap"><h3>Other possible firing paths</h3><p class="small">Click or keyboard-select any row to make it the active firing solution. The graph and selected values will update together.</p><div class="table-wrap"><table class="trajectory-table"><thead><tr><th>Charge</th><th>Pitch above horizontal</th><th>Flight time</th><th>Peak height above muzzle</th><th>Selection</th></tr></thead><tbody>'+
     paths.map((o,i)=>'<tr class="'+(o.selected?'selected':'')+'" data-path-index="'+i+'" role="button" tabindex="0" aria-pressed="'+(o.selected?'true':'false')+'"><td>'+o.charge+'</td><td>'+o.angle.toFixed(2)+'°</td><td>'+o.time.toFixed(2)+' s</td><td>'+Math.max(...o.points.map(p=>p[1])).toFixed(1)+' blocks</td><td>'+(o.selected?'Selected':'Choose this path')+'</td></tr>').join('')+
@@ -506,6 +511,7 @@ function calculate(){
     updateGearAxis('pitch',option.angle);
     byId('selectedCharge').textContent=option.charge;
     byId('selectedTime').textContent=option.time.toFixed(2)+' s';
+    byId('selectedPeak').textContent=option.peak.toFixed(1)+' blocks';
     byId('selectedSpeed').textContent=(baseSpeedPerCharge*option.charge).toFixed(3)+' blocks/tick';
   };
   const pathRows=result.querySelectorAll('.trajectory-table tbody tr');
@@ -530,7 +536,7 @@ function collectValues(){
     version:'cbc-ballistics-2',
     coordinates:{cx:num('cx'),cy:num('cy'),cz:num('cz'),tx:num('tx'),ty:num('ty'),tz:num('tz')},
     projectile:byId('projectile').value,
-    preferredAngle:num('preferredAngle'),maxPitch:num('maxPitch'),maxCharges:num('maxCharges'),
+    preferredPeak:num('preferredPeak'),maxPitch:num('maxPitch'),maxCharges:num('maxCharges'),
     physics:{gravity:num('gravity'),drag:num('drag'),gravityMult:num('gravityMult'),dragMult:num('dragMult'),quadratic:byId('quadratic').value},
     shots:Array.from(byId('calibrationRows').rows).map(row=>({
       charge:Number(row.querySelector('.shot-charge').value),angle:Number(row.querySelector('.shot-angle').value),
@@ -555,7 +561,7 @@ function loadSetup(event){
       const c=data.coordinates||data;
       ['cx','cy','cz','tx','ty','tz'].forEach(id=>{if(c[id]!==undefined)byId(id).value=c[id];});
       if(data.projectile&&projectilePresets[data.projectile])byId('projectile').value=data.projectile;
-      if(data.preferredAngle!==undefined)byId('preferredAngle').value=data.preferredAngle;
+      if(data.preferredPeak!==undefined)byId('preferredPeak').value=data.preferredPeak;
       if(data.maxCharges!==undefined)byId('maxCharges').value=data.maxCharges;
       if(data.maxPitch!==undefined)byId('maxPitch').value=Math.min(60,Math.max(1,Number(data.maxPitch)||60));
       if(data.physics){
@@ -585,7 +591,7 @@ function resetSetup(){
   if(!confirm('Reset all coordinates, calibration, and settings?'))return;
   ['cx','cz'].forEach(id=>byId(id).value=0);
   byId('cy').value=64;byId('tx').value=0;byId('ty').value=64;byId('tz').value=100;
-  byId('projectile').value='ap_shell';byId('preferredAngle').value=60;byId('maxPitch').value=60;byId('maxCharges').value=16;
+  byId('projectile').value='ap_shell';byId('preferredPeak').value=50;byId('maxPitch').value=60;byId('maxCharges').value=16;
   byId('gravityMult').value=1;byId('dragMult').value=1;applyProjectilePreset();
   clearCalibration();
 }
