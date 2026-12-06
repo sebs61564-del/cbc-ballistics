@@ -177,11 +177,22 @@ function showInfo(button){
   byId('helpText').textContent=button.dataset.help||'';
   byId('helpDialog').showModal();
 }
+function invalidateCalibration(){
+  if(baseSpeedPerCharge!==null){
+    baseSpeedPerCharge=null;calibrationFit=null;
+    byId('calibrationStatus').className='status bad';
+    byId('calibrationStatus').textContent='Physics settings changed. Fit calibration again before calculating.';
+    byId('results').className='status';
+    byId('results').textContent='Recalibrate your cannon after changing projectile physics settings.';
+  }
+}
 function applyProjectilePreset(){
+  const hadCalibration=baseSpeedPerCharge!==null;
   const preset=projectilePresets[byId('projectile').value];
   byId('gravity').value=preset.gravity;
   byId('drag').value=preset.drag;
   byId('quadratic').value=String(preset.quadratic);
+  if(hadCalibration)invalidateCalibration();
 }
 function physics(){
   return {g:num('gravity')*num('gravityMult'),drag:num('drag')*num('dragMult'),quadratic:byId('quadratic').value==='true'};
@@ -428,6 +439,7 @@ function resetSetup(){
   clearCalibration();
 }
 applyProjectilePreset();
+['gravity','drag','gravityMult','dragMult','quadratic'].forEach(id=>byId(id).addEventListener('change',invalidateCalibration));
 </script>
 </body>
 </html>
