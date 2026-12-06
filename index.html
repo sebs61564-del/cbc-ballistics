@@ -46,7 +46,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .metric span{display:block;color:var(--muted);font-size:.78rem}
 .metric strong{display:block;color:var(--accent);font-size:1.25rem;margin-top:3px;overflow-wrap:anywhere}
 .result-details{margin-top:13px;padding:13px;border-radius:10px;background:#101b25;color:var(--muted)}
-.trajectory-wrap{margin-top:16px;padding:14px;background:#101b25;border:1px solid var(--line);border-radius:12px}.trajectory-scroll{overflow-x:auto}.trajectory-chart{display:block;width:100%;min-width:520px;height:auto}.trajectory-legend{display:flex;flex-wrap:wrap;gap:9px 16px;margin-top:10px;font-size:.82rem;color:var(--muted)}.legend-item{display:flex;align-items:center;gap:6px}.legend-swatch{width:19px;height:4px;border-radius:4px;display:inline-block}.trajectory-table{margin-top:12px}.trajectory-table tr.selected{background:#1c3831}.trajectory-table tr.selected td{color:var(--accent2)}
+.trajectory-wrap{margin-top:16px;padding:14px;background:#101b25;border:1px solid var(--line);border-radius:12px}.trajectory-scroll{overflow-x:auto}.trajectory-chart{display:block;width:100%;min-width:520px;height:auto}.trajectory-legend{display:flex;flex-wrap:wrap;gap:9px 16px;margin-top:10px;font-size:.82rem;color:var(--muted)}.legend-item{display:flex;align-items:center;gap:6px}.legend-swatch{width:19px;height:4px;border-radius:4px;display:inline-block}.trajectory-table{margin-top:12px}.trajectory-table tr.selected{background:#1c3831}.trajectory-table tr.selected td{color:var(--accent2)}.trajectory-table tbody tr{cursor:pointer}.trajectory-table tbody tr:hover{background:#203343}.trajectory-table tbody tr:focus{outline:2px solid var(--accent2);outline-offset:-2px}
 table{width:100%;border-collapse:collapse;margin-top:8px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.86rem}
 th{color:var(--muted);font-weight:650}
@@ -71,7 +71,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="eyebrow">Create Big Cannons · aiming tool</div>
 <h1>Ballistics Calculator</h1>
 <p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
-<div class="version"><span class="dot"></span> Website version 1.4 · CBC 5.11.7 · Minecraft 1.21.1</div>
+<div class="version"><span class="dot"></span> Website version 1.5 · CBC 5.11.7 · Minecraft 1.21.1</div>
 </header>
 
 <section class="panel">
@@ -249,7 +249,7 @@ function renderTrajectoryGraph(paths,targetRange,targetHeight){
     svg+='<line x1="'+px+'" y1="'+T+'" x2="'+px+'" y2="'+(H-B)+'" stroke="#34495a"/><text x="'+px+'" y="'+(H-B+20)+'" fill="#b1c0cb" font-size="11" text-anchor="middle">'+x.toFixed(0)+'</text><line x1="'+L+'" y1="'+py+'" x2="'+(W-R)+'" y2="'+py+'" stroke="#34495a"/><text x="'+(L-9)+'" y="'+(py+4)+'" fill="#b1c0cb" font-size="11" text-anchor="end">'+y.toFixed(0)+'</text>';
   }
   svg+='<line x1="'+L+'" y1="'+Y(0)+'" x2="'+(W-R)+'" y2="'+Y(0)+'" stroke="#8293a0" stroke-dasharray="5 5"/><line x1="'+X(targetRange)+'" y1="'+T+'" x2="'+X(targetRange)+'" y2="'+(H-B)+'" stroke="#efbd70" stroke-dasharray="5 5"/><circle cx="'+X(targetRange)+'" cy="'+Y(targetHeight)+'" r="6" fill="#efbd70" stroke="#fff"/>';
-  paths.forEach((p,i)=>{const xy=p.points.map(v=>X(v[0]).toFixed(1)+','+Y(v[1]).toFixed(1)).join(' ');svg+='<polyline points="'+xy+'" fill="none" stroke="'+colors[i%colors.length]+'" stroke-width="'+(p.selected?4:2.4)+'" opacity="'+(p.selected?1:.82)+'" stroke-linecap="round" stroke-linejoin="round"/>';});
+  paths.forEach((p,i)=>{const xy=p.points.map(v=>X(v[0]).toFixed(1)+','+Y(v[1]).toFixed(1)).join(' ');svg+='<polyline data-path-index="'+i+'" points="'+xy+'" fill="none" stroke="'+colors[i%colors.length]+'" stroke-width="'+(p.selected?4:2.4)+'" opacity="'+(p.selected?1:.82)+'" stroke-linecap="round" stroke-linejoin="round"/>';});
   svg+='<text x="'+(L+iw/2)+'" y="'+(H-7)+'" fill="#edf4f8" font-size="12" text-anchor="middle">Horizontal distance from cannon (blocks)</text><text transform="translate(15 '+(T+ih/2)+') rotate(-90)" fill="#edf4f8" font-size="12" text-anchor="middle">Height relative to muzzle (blocks)</text></svg>';
   const legend=paths.map((p,i)=>'<span class="legend-item"><i class="legend-swatch" style="background:'+colors[i%colors.length]+'"></i>'+p.charge+' charge · '+p.angle.toFixed(2)+'°'+(p.selected?' · recommended':'')+'</span>').join('');
   return '<div class="trajectory-wrap"><h3>Trajectory graph</h3><p class="small">Side view. The dashed vertical line marks target distance and the dot marks target height. Paths are idealized simulations and do not account for terrain or block collisions.</p><div class="trajectory-scroll">'+svg+'</div><div class="trajectory-legend">'+legend+'</div></div>';
@@ -395,14 +395,33 @@ function calculate(){
   result.className='status';
   result.innerHTML='<div class="result-grid">'+
     '<div class="metric"><span>Recommended yaw</span><strong>'+yaw.toFixed(2)+'°</strong></div>'+
-    '<div class="metric"><span>Recommended pitch</span><strong>'+chosenAngle.toFixed(2)+'°</strong></div>'+
-    '<div class="metric"><span>Powder charge</span><strong>'+chosen.charge+'</strong></div>'+
-    '<div class="metric"><span>Estimated flight time</span><strong>'+chosen.high.time.toFixed(2)+' s</strong></div>'+
-    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Available solutions: '+all.reduce((n,c)=>n+c.roots.length,0)+' across '+all.length+' charge count(s). Showing up to 12 paths, including low- and high-arc solutions when available.<br>Estimated muzzle speed at recommended charge: '+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick<br>Maximum allowed cannon pitch: '+maxPitch.toFixed(1)+'°.</div>'+
+    '<div class="metric"><span>Selected pitch</span><strong id="selectedPitch">'+chosenAngle.toFixed(2)+'°</strong></div>'+
+    '<div class="metric"><span>Selected powder charge</span><strong id="selectedCharge">'+chosen.charge+'</strong></div>'+
+    '<div class="metric"><span>Estimated flight time</span><strong id="selectedTime">'+chosen.high.time.toFixed(2)+' s</strong></div>'+
+    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Available solutions: '+all.reduce((n,c)=>n+c.roots.length,0)+' across '+all.length+' charge count(s). Showing up to 12 paths, including low- and high-arc solutions when available.<br>Selected muzzle speed: <strong id="selectedSpeed">'+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick</strong><br>Maximum allowed cannon pitch: '+maxPitch.toFixed(1)+'°.</div>'+
     renderTrajectoryGraph(paths,horizontal,dy)+
-    '<div class="trajectory-wrap"><h3>Other possible firing paths</h3><p class="small">Each row is a charge-and-angle combination that reaches the target in the model. Higher charges may create steeper arcs, but use more propellant.</p><div class="table-wrap"><table class="trajectory-table"><thead><tr><th>Charge</th><th>Pitch above horizontal</th><th>Flight time</th><th>Peak height above muzzle</th><th>Selection</th></tr></thead><tbody>'+
-    paths.map(o=>'<tr class="'+(o.selected?'selected':'')+'"><td>'+o.charge+'</td><td>'+o.angle.toFixed(2)+'°</td><td>'+o.time.toFixed(2)+' s</td><td>'+Math.max(...o.points.map(p=>p[1])).toFixed(1)+' blocks</td><td>'+(o.selected?'Recommended':'Alternative')+'</td></tr>').join('')+
+    '<div class="trajectory-wrap"><h3>Other possible firing paths</h3><p class="small">Click or keyboard-select any row to make it the active firing solution. The graph and selected values will update together.</p><div class="table-wrap"><table class="trajectory-table"><thead><tr><th>Charge</th><th>Pitch above horizontal</th><th>Flight time</th><th>Peak height above muzzle</th><th>Selection</th></tr></thead><tbody>'+
+    paths.map((o,i)=>'<tr class="'+(o.selected?'selected':'')+'" data-path-index="'+i+'" role="button" tabindex="0" aria-pressed="'+(o.selected?'true':'false')+'"><td>'+o.charge+'</td><td>'+o.angle.toFixed(2)+'°</td><td>'+o.time.toFixed(2)+' s</td><td>'+Math.max(...o.points.map(p=>p[1])).toFixed(1)+' blocks</td><td>'+(o.selected?'Selected':'Choose this path')+'</td></tr>').join('')+
     '</tbody></table></div></div>';
+  const selectPath=index=>{
+    const option=paths[index];if(!option)return;
+    result.querySelectorAll('.trajectory-table tbody tr').forEach((row,i)=>{
+      const active=i===index;row.classList.toggle('selected',active);row.setAttribute('aria-pressed',active?'true':'false');
+      row.lastElementChild.textContent=active?'Selected':'Choose this path';
+    });
+    result.querySelectorAll('.trajectory-chart polyline').forEach((line,i)=>{
+      const active=i===index;line.setAttribute('stroke-width',active?'4':'2.4');line.setAttribute('opacity',active?'1':'.62');
+    });
+    byId('selectedPitch').textContent=option.angle.toFixed(2)+'°';
+    byId('selectedCharge').textContent=option.charge;
+    byId('selectedTime').textContent=option.time.toFixed(2)+' s';
+    byId('selectedSpeed').textContent=(baseSpeedPerCharge*option.charge).toFixed(3)+' blocks/tick';
+  };
+  const pathRows=result.querySelectorAll('.trajectory-table tbody tr');
+  pathRows.forEach((row,index)=>{
+    row.addEventListener('click',()=>selectPath(index));
+    row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectPath(index);}});
+  });
 }
 function clearCalibration(){
   byId('calibrationRows').innerHTML='';
