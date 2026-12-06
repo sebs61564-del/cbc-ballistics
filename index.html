@@ -190,7 +190,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 </section>
 
 <section class="panel">
-<div class="section-head"><span class="step">5</span><h2>Save or load your setup</h2><button class="info" type="button" data-title="Save and load" data-help="Save downloads a JSON file containing coordinates, projectile physics settings, calibration test shots, and the fitted speed. Load restores those settings later or on another device. The file stays on your device unless you choose to share it." onclick="showInfo(this)">i</button></div>
+<div class="section-head"><span class="step">6</span><h2>Save or load your setup</h2><button class="info" type="button" data-title="Save and load" data-help="Save downloads a JSON file containing coordinates, projectile physics settings, calibration test shots, and the fitted speed. Load restores those settings later or on another device. The file stays on your device unless you choose to share it." onclick="showInfo(this)">i</button></div>
 <div class="actions">
 <button class="primary" type="button" onclick="saveSetup()">Save setup to JSON</button>
 <button class="secondary" type="button" onclick="document.getElementById('loadFile').click()">Load setup JSON</button>
@@ -416,7 +416,9 @@ function findAngles(targetRange,landingY,speed,phys,maxPitch){
 
 function signedYaw(degrees){return ((degrees+180)%360+360)%360-180;}
 const gearAngles={yaw:null,pitch:null};
-function updateGearAxis(axis,angle){
+const gearBaseAngles={yaw:null,pitch:null};
+function renderGearAxis(axis){
+  const angle=gearBaseAngles[axis];
   const manualOn=byId(axis+'GearManualOn').checked;
   const manual=Number(byId(axis+'GearManual').value);
   const chosen=manualOn&&Number.isFinite(manual)?manual:angle;
@@ -428,6 +430,7 @@ function updateGearAxis(axis,angle){
   if(Math.abs(setting)>360.000001){status.className='gear-status warn';status.textContent='OUT OF RANGE: this activation exceeds the ±360° Sequenced Gearshift limit.';}
   else{status.className='gear-status';status.textContent='Within limit. Activate twice to complete '+chosen.toFixed(2)+'° of cannon rotation.';}
 }
+function updateGearAxis(axis,angle){gearBaseAngles[axis]=Number.isFinite(angle)?angle:null;renderGearAxis(axis);}
 function copyGearSettings(axis){
   const angle=gearAngles[axis];
   if(!Number.isFinite(angle)){byId('gearCopyStatus').textContent='Calculate an aim solution first.';return;}
@@ -439,10 +442,10 @@ function copyGearSettings(axis){
 ['yaw','pitch'].forEach(axis=>{
   byId(axis+'GearManualOn').addEventListener('change',()=>{
     byId(axis+'GearManual').disabled=!byId(axis+'GearManualOn').checked;
-    if(gearAngles[axis]!==null)updateGearAxis(axis,gearAngles[axis]);
+    renderGearAxis(axis);
   });
   byId(axis+'GearManual').addEventListener('input',()=>{
-    if(byId(axis+'GearManualOn').checked)updateGearAxis(axis,Number(byId(axis+'GearManual').value));
+    if(byId(axis+'GearManualOn').checked)renderGearAxis(axis);
   });
 });
 
