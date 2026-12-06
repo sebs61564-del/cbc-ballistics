@@ -63,6 +63,21 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 #helpDialog::backdrop{background:#000a}
 #helpDialog p{margin:10px 0 16px}
 @media(max-width:560px){main{padding:22px 12px 42px}.panel{padding:15px}.actions button{width:100%}th,td{padding:7px 5px}}
+
+/* Sequenced Gearshift calculator */
+.gear-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.gear-card{background:#14212b;border:1px solid var(--line);border-radius:13px;padding:16px}
+.gear-card h3{margin:0 0 8px;font-size:1rem}
+.gear-big{font-size:1.65rem;font-weight:800;font-variant-numeric:tabular-nums;margin:8px 0}
+.gear-steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.gear-step{background:#20313e;border-radius:9px;padding:10px}
+.gear-step small{display:block;color:var(--muted);font-weight:700}
+.gear-status{font-size:.82rem;min-height:2.4em;color:var(--accent2)}
+.gear-status.warn{color:var(--warn)}
+.gear-card input[type=number]{width:100%;min-width:0}
+.gear-card label{display:block}
+@media(max-width:560px){.gear-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -119,8 +134,40 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <p class="small">Yaw convention: 0° points toward +Z; 90° points toward −X. Pitch here is conventional elevation: 0° = horizontal. If your CBC cannon UI displays 90° as horizontal, its displayed angle is 90° minus the pitch shown here. The maximum-pitch setting limits all recommended trajectories.</p>
 </section>
 
+
+<section class="panel" id="gearshiftPanel">
+<div class="section-head"><span class="step">4</span><h2>Sequenced Gearshift settings</h2></div>
+<p class="small">Automatic settings for both cannon axes. Your gearing is 1 input-shaft rotation to 1/8 cannon rotation, so each setting is <strong>desired angle × 4</strong>, then run that same setting twice. Each individual activation must stay within ±360°.</p>
+<div class="gear-grid">
+<div class="gear-card">
+<h3>Yaw gearshift</h3>
+<p class="small">Horizontal turn; positive and negative values indicate direction.</p>
+<label class="small"><input id="yawGearManualOn" type="checkbox"> Use manual yaw angle</label>
+<input id="yawGearManual" type="number" step="0.1" value="0" disabled aria-label="Manual yaw angle in degrees">
+<div class="gear-big" id="yawGearValue">—</div>
+<div class="small">Degrees per activation</div>
+<div class="gear-steps"><div class="gear-step"><small>ACTIVATION 1</small><strong id="yawGearStep1">—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong id="yawGearStep2">—</strong></div></div>
+<div class="gear-status" id="yawGearStatus" aria-live="polite">Calculate an aim solution to populate.</div>
+<button class="secondary" type="button" onclick="copyGearSettings('yaw')">Copy yaw settings</button>
+</div>
+<div class="gear-card">
+<h3>Pitch gearshift</h3>
+<p class="small">Vertical elevation from horizontal.</p>
+<label class="small"><input id="pitchGearManualOn" type="checkbox"> Use manual pitch angle</label>
+<input id="pitchGearManual" type="number" step="0.1" value="0" disabled aria-label="Manual pitch angle in degrees">
+<div class="gear-big" id="pitchGearValue">—</div>
+<div class="small">Degrees per activation</div>
+<div class="gear-steps"><div class="gear-step"><small>ACTIVATION 1</small><strong id="pitchGearStep1">—</strong></div><div class="gear-step"><small>ACTIVATION 2</small><strong id="pitchGearStep2">—</strong></div></div>
+<div class="gear-status" id="pitchGearStatus" aria-live="polite">Calculate an aim solution to populate.</div>
+<button class="secondary" type="button" onclick="copyGearSettings('pitch')">Copy pitch settings</button>
+</div>
+</div>
+<p class="note" style="margin-top:14px">The two activations are identical: angle × 4, then repeat. If one activation exceeds 360° in either direction, the calculator warns you instead of silently changing the requested movement.</p>
+<div class="small" id="gearCopyStatus" aria-live="polite"></div>
+</section>
+
 <section class="panel">
-<div class="section-head"><span class="step">4</span><h2>Calibrate using test shots</h2><button class="info" type="button" data-title="How calibration works" data-help="Fire at least two test shots using the same cannon, projectile, and charge count. A horizontal shot is 0 degrees in physics convention (even if your cannon UI calls it 90 degrees); the second can be 45 degrees. Enter each measured horizontal range and landing height relative to the muzzle. Flight time is optional. The calculator fits the muzzle speed that best matches all entered ranges using CBC's gravity and drag equations." onclick="showInfo(this)">i</button></div>
+<div class="section-head"><span class="step">5</span><h2>Calibrate using test shots</h2><button class="info" type="button" data-title="How calibration works" data-help="Fire at least two test shots using the same cannon, projectile, and charge count. A horizontal shot is 0 degrees in physics convention (even if your cannon UI calls it 90 degrees); the second can be 45 degrees. Enter each measured horizontal range and landing height relative to the muzzle. Flight time is optional. The calculator fits the muzzle speed that best matches all entered ranges using CBC's gravity and drag equations." onclick="showInfo(this)">i</button></div>
 <p>Use the same cannon, projectile, and powder charge for your calibration shots. A level shot and a 45° shot make a useful pair.</p>
 <div class="note"><strong>Angle conversion:</strong> Enter physics elevation here: <strong>0° = horizontal</strong>, <strong>45° = 45° above horizontal</strong>. If your cannon's display calls horizontal 90°, enter 0° in this table.</div>
 <div class="table-wrap">
@@ -366,6 +413,39 @@ function findAngles(targetRange,landingY,speed,phys,maxPitch){
   }
   return roots.sort((a,b)=>a.angle-b.angle);
 }
+
+function signedYaw(degrees){return ((degrees+180)%360+360)%360-180;}
+const gearAngles={yaw:null,pitch:null};
+function updateGearAxis(axis,angle){
+  const manualOn=byId(axis+'GearManualOn').checked;
+  const manual=Number(byId(axis+'GearManual').value);
+  const chosen=manualOn&&Number.isFinite(manual)?manual:angle;
+  gearAngles[axis]=Number.isFinite(chosen)?chosen:null;
+  const value=byId(axis+'GearValue'),step1=byId(axis+'GearStep1'),step2=byId(axis+'GearStep2'),status=byId(axis+'GearStatus');
+  if(!Number.isFinite(chosen)){value.textContent=step1.textContent=step2.textContent='—';status.className='gear-status';status.textContent='No valid angle yet.';return;}
+  const setting=chosen*4,formatted=(setting>0?'+':'')+setting.toFixed(2)+'°';
+  value.textContent=formatted;step1.textContent=formatted;step2.textContent=formatted;
+  if(Math.abs(setting)>360.000001){status.className='gear-status warn';status.textContent='OUT OF RANGE: this activation exceeds the ±360° Sequenced Gearshift limit.';}
+  else{status.className='gear-status';status.textContent='Within limit. Activate twice to complete '+chosen.toFixed(2)+'° of cannon rotation.';}
+}
+function copyGearSettings(axis){
+  const angle=gearAngles[axis];
+  if(!Number.isFinite(angle)){byId('gearCopyStatus').textContent='Calculate an aim solution first.';return;}
+  const setting=angle*4;
+  const content=axis.toUpperCase()+' GEARSHIFT\nSetting per activation: '+setting.toFixed(2)+' degrees\nActivation 1: '+setting.toFixed(2)+' degrees\nActivation 2: '+setting.toFixed(2)+' degrees\nDesired cannon rotation: '+angle.toFixed(2)+' degrees';
+  const fallback=()=>{const area=document.createElement('textarea');area.value=content;document.body.appendChild(area);area.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}area.remove();byId('gearCopyStatus').textContent=ok?'Copied '+axis+' settings.':'Clipboard unavailable; copy the displayed values manually.';};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(content).then(()=>byId('gearCopyStatus').textContent='Copied '+axis+' settings.').catch(fallback);}else fallback();
+}
+['yaw','pitch'].forEach(axis=>{
+  byId(axis+'GearManualOn').addEventListener('change',()=>{
+    byId(axis+'GearManual').disabled=!byId(axis+'GearManualOn').checked;
+    if(gearAngles[axis]!==null)updateGearAxis(axis,gearAngles[axis]);
+  });
+  byId(axis+'GearManual').addEventListener('input',()=>{
+    if(byId(axis+'GearManualOn').checked)updateGearAxis(axis,Number(byId(axis+'GearManual').value));
+  });
+});
+
 function calculate(){
   const result=byId('results');
   if(baseSpeedPerCharge===null){result.className='status bad';result.textContent='Calibrate first in section 4. The calculator needs a measured muzzle-speed estimate for your cannon.';return;}
@@ -388,6 +468,8 @@ function calculate(){
   const preferredCandidates=all.filter(c=>c.high.angle>=50&&c.high.angle<=Math.min(70,maxPitch));
   let chosen=preferredCandidates.length?preferredCandidates[0]:all.reduce((best,c)=>Math.abs(c.high.angle-preferred)<Math.abs(best.high.angle-preferred)?c:best);
   const chosenAngle=chosen.high.angle;
+  updateGearAxis('yaw',signedYaw(yaw));
+  updateGearAxis('pitch',chosenAngle);
   let options=all.flatMap(c=>c.roots.map(root=>({charge:c.charge,angle:root.angle,time:root.time,range:root.range,selected:c.charge===chosen.charge&&Math.abs(root.angle-chosenAngle)<0.2})));
   options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);options=options.slice(0,12);
   if(!options.some(o=>o.selected)){options[options.length-1]={charge:chosen.charge,angle:chosenAngle,time:chosen.high.time,range:chosen.high.range,selected:true};options.sort((a,b)=>a.charge-b.charge||b.angle-a.angle);}
@@ -413,6 +495,7 @@ function calculate(){
       const active=i===index;line.setAttribute('stroke-width',active?'4':'2.4');line.setAttribute('opacity',active?'1':'.62');
     });
     byId('selectedPitch').textContent=option.angle.toFixed(2)+'°';
+    updateGearAxis('pitch',option.angle);
     byId('selectedCharge').textContent=option.charge;
     byId('selectedTime').textContent=option.time.toFixed(2)+' s';
     byId('selectedSpeed').textContent=(baseSpeedPerCharge*option.charge).toFixed(3)+' blocks/tick';
@@ -432,6 +515,7 @@ function clearCalibration(){
   byId('calibrationStatus').textContent='Calibration cleared. Enter at least two measured test shots.';
   byId('results').className='status';
   byId('results').textContent='Calibrate your cannon in section 4, then enter the target coordinates and calculate.';
+  updateGearAxis('yaw',NaN);updateGearAxis('pitch',NaN);
 }
 function collectValues(){
   return {
