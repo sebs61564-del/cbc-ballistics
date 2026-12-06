@@ -86,7 +86,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="eyebrow">Create Big Cannons · aiming tool</div>
 <h1>Ballistics Calculator</h1>
 <p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
-<div class="version"><span class="dot"></span> Website version 2.1 · CBC 5.11.7 · Minecraft 1.21.1</div>
+<div class="version"><span class="dot"></span> Website version 2.2 · CBC 5.11.7 · Minecraft 1.21.1</div>
 </header>
 
 <section class="panel">
@@ -129,9 +129,9 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 </section>
 
 <section class="panel">
-<div class="section-head"><span class="step">3</span><h2>Recommended aim</h2><button class="info" type="button" data-title="Reading the results" data-help="Yaw is the horizontal direction using the Minecraft-style convention shown below. Pitch is conventional elevation above horizontal: 0 degrees is level and 90 degrees is straight up. Your cannon's display may use a different convention; if it shows 90 degrees for level, convert using displayed angle = 90 - pitch." onclick="showInfo(this)">i</button></div>
+<div class="section-head"><span class="step">3</span><h2>Recommended aim</h2><button class="info" type="button" data-title="Reading the results" data-help="Yaw is the horizontal compass direction using the convention shown below: 0° North, 90° East, 180° South, 270° West. Pitch is conventional elevation above horizontal: 0 degrees is level and 90 degrees is straight up. Your cannon's display may use a different convention; if it shows 90 degrees for level, convert using displayed angle = 90 - pitch." onclick="showInfo(this)">i</button></div>
 <div id="results" class="status" aria-live="polite">Calibrate your cannon in section 4, then enter the target coordinates and calculate.</div>
-<p class="small">Yaw convention: 0° points toward +Z; 90° points toward −X. Pitch here is conventional elevation: 0° = horizontal. If your CBC cannon UI displays 90° as horizontal, its displayed angle is 90° minus the pitch shown here. The maximum-pitch setting limits all recommended trajectories.</p>
+<p class="small">Yaw convention: 0° = North (−Z), 90° = East (+X), 180° = South (+Z), and 270° = West (−X). Yaw is the compass direction the barrel should face, measured clockwise from North. Pitch here is conventional elevation: 0° = horizontal. If your CBC cannon UI displays 90° as horizontal, its displayed angle is 90° minus the pitch shown here. The maximum-pitch setting limits all recommended trajectories.</p>
 </section>
 
 
@@ -141,7 +141,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="gear-grid">
 <div class="gear-card">
 <h3>Yaw gearshift</h3>
-<p class="small">Horizontal turn; positive and negative values indicate direction.</p>
+<p class="small">Horizontal compass turn. 0° is North; positive yaw turns clockwise toward East, and negative yaw turns counterclockwise toward West. The gearshift sign assumes your mechanism is oriented to match this convention.</p>
 <label class="small"><input id="yawGearManualOn" type="checkbox"> Use manual yaw angle</label>
 <input id="yawGearManual" type="number" step="0.1" value="0" disabled aria-label="Manual yaw angle in degrees">
 <div class="gear-big" id="yawGearValue">—</div>
@@ -459,7 +459,7 @@ function calculate(){
   if(baseSpeedPerCharge===null){result.className='status bad';result.textContent='Calibrate first in section 4. The calculator needs a measured muzzle-speed estimate for your cannon.';return;}
   const dx=num('tx')-num('cx'),dy=num('ty')-num('cy'),dz=num('tz')-num('cz');
   const horizontal=Math.hypot(dx,dz),distance=Math.hypot(horizontal,dy);
-  const yaw=((Math.atan2(-dx,dz)*180/Math.PI)%360+360)%360;
+  const yaw=((Math.atan2(dx,-dz)*180/Math.PI)%360+360)%360;
   const preferred=Math.min(85,Math.max(10,num('preferredAngle')||60));
   const maxCharges=Math.min(32,Math.max(1,Math.floor(num('maxCharges')||16)));
   const maxPitch=Math.min(60,Math.max(1,num('maxPitch')||60));
