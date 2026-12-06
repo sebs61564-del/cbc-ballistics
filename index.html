@@ -70,7 +70,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <div class="eyebrow">Create Big Cannons · aiming tool</div>
 <h1>Ballistics Calculator</h1>
 <p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
-<div class="version"><span class="dot"></span> Website version 1.2 · CBC 5.11.7 · Minecraft 1.21.1</div>
+<div class="version"><span class="dot"></span> Website version 1.3 · CBC 5.11.7 · Minecraft 1.21.1</div>
 </header>
 
 <section class="panel">
@@ -94,7 +94,7 @@ footer{color:var(--muted);font-size:.8rem;margin-top:22px}
 <option value="ap_shell">AP Shell</option><option value="he_shell">HE Shell</option><option value="ap_shot">AP Shot</option><option value="shot">Solid Shot</option>
 </select></label>
 <label><span class="field-label">Preferred high-arc pitch <button class="info" type="button" data-title="Preferred pitch" data-help="This is the preferred conventional elevation angle above horizontal. The calculator looks for a high-arc solution near this value. It defaults to 60 degrees, within a medium-high 50–70 degree band." onclick="showInfo(this)">i</button></span><input id="preferredAngle" type="number" min="10" max="85" step="1" value="60"></label>
-<label><span class="field-label">Maximum cannon pitch <button class="info" type="button" data-title="Maximum cannon pitch" data-help="The steepest elevation your actual cannon or mount can physically reach, measured above horizontal. The calculator will never recommend a shot above this angle. Set this to your cannon's real limit; it can vary with the cannon mount or build. If your CBC display uses 90 degrees for horizontal, convert its displayed maximum using physics pitch = 90 - displayed angle." onclick="showInfo(this)">i</button></span><input id="maxPitch" type="number" min="1" max="89.9" step="0.5" value="60"></label>
+<label><span class="field-label">Maximum cannon pitch <button class="info" type="button" data-title="Maximum cannon pitch" data-help="The steepest elevation your actual cannon or mount can physically reach, measured above horizontal. The calculator will never recommend a shot above this angle. Set this to your cannon's real limit; it can vary with the cannon mount or build. If your CBC display uses 90 degrees for horizontal, convert its displayed maximum using physics pitch = 90 - displayed angle." onclick="showInfo(this)">i</button></span><input id="maxPitch" type="number" min="1" max="60" step="0.5" value="60"></label>
 <label><span class="field-label">Maximum powder charges <button class="info" type="button" data-title="Maximum charges" data-help="The calculator tests integer charge counts from 1 up to this limit and chooses the lowest charge that can reach the target on a suitable high arc. This assumes launch speed scales linearly with charge count; real cannon and propellant setups should be checked against additional calibration shots." onclick="showInfo(this)">i</button></span><input id="maxCharges" type="number" min="1" max="32" step="1" value="16"></label>
 </div>
 <details>
@@ -342,7 +342,7 @@ function calculate(){
   const yaw=((Math.atan2(-dx,dz)*180/Math.PI)%360+360)%360;
   const preferred=Math.min(85,Math.max(10,num('preferredAngle')||60));
   const maxCharges=Math.min(32,Math.max(1,Math.floor(num('maxCharges')||16)));
-  const maxPitch=Math.min(89.9,Math.max(1,num('maxPitch')||60));
+  const maxPitch=Math.min(60,Math.max(1,num('maxPitch')||60));
   const phys=physics();
   if(horizontal<0.001){result.className='status bad';result.textContent='The target is directly above or below the cannon. This version needs a non-zero horizontal X/Z distance.';return;}
   if(phys.g<=0||phys.drag<0){result.className='status bad';result.textContent='Check the advanced gravity and drag settings.';return;}
@@ -409,7 +409,7 @@ function loadSetup(event){
       if(data.projectile&&projectilePresets[data.projectile])byId('projectile').value=data.projectile;
       if(data.preferredAngle!==undefined)byId('preferredAngle').value=data.preferredAngle;
       if(data.maxCharges!==undefined)byId('maxCharges').value=data.maxCharges;
-      if(data.maxPitch!==undefined)byId('maxPitch').value=data.maxPitch;
+      if(data.maxPitch!==undefined)byId('maxPitch').value=Math.min(60,Math.max(1,Number(data.maxPitch)||60));
       if(data.physics){
         ['gravity','drag','gravityMult','dragMult'].forEach(id=>{if(data.physics[id]!==undefined)byId(id).value=data.physics[id];});
         if(data.physics.quadratic!==undefined)byId('quadratic').value=String(data.physics.quadratic);
