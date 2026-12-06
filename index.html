@@ -1,70 +1,433 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101820">
 <title>CBC Ballistics Calculator</title>
 <style>
-:root{color-scheme:dark;--bg:#10151d;--panel:#1a2431;--line:#334155;--text:#e8eef7;--muted:#a8b5c7;--accent:#75c6a3}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:28px 18px}h1,h2{line-height:1.2}h1{margin-bottom:6px}p{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}label{display:block;color:var(--muted);font-size:.9rem}input,select,button{width:100%;margin-top:5px;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0e1722;color:var(--text);font:inherit}button{background:var(--accent);color:#102019;font-weight:700;border:0;cursor:pointer;margin-top:14px}.result{font-size:1.15rem;color:var(--accent);font-weight:700}.small{font-size:.85rem}.warn{border-left:3px solid #d9a441;padding-left:12px}.actions{display:flex;gap:10px;flex-wrap:wrap}.actions button{flex:1;min-width:160px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
-</style></head>
-<body><main>
-<h1>Create Big Cannons — Ballistics Calculator</h1>
-<p>Coordinate-based aiming helper for CBC. It searches for the lowest whole-number powder charge that gives a medium-high trajectory, rather than automatically choosing a flat shot.</p>
-<section class="panel"><h2>1. Cannon and target coordinates</h2><div class="grid">
-<label>Cannon X<input id="cx" type="number" value="0"></label><label>Cannon Y<input id="cy" type="number" value="64"></label><label>Cannon Z<input id="cz" type="number" value="0"></label>
-<label>Target X<input id="tx" type="number" value="0"></label><label>Target Y<input id="ty" type="number" value="64"></label><label>Target Z<input id="tz" type="number" value="100"></label>
-</div><button onclick="calculate()">Calculate aim</button></section>
-<section class="panel"><h2>2. Trajectory preference</h2><div class="grid"><label>Preferred arch angle (degrees)<input id="preferredAngle" type="number" min="50" max="70" step="1" value="60"></label><label>Maximum powder charges to test<input id="maxCharges" type="number" min="1" max="32" step="1" value="16"></label></div><p class="small">Default is 60° (medium-high). The calculator checks whole-number charges and picks the smallest charge that can reach the target with a high arc near this angle. It will favor a higher arc over a low arc when both are possible.</p></section>
-<section class="panel"><h2>3. Results</h2><div id="results" aria-live="polite">Enter coordinates and calculate.</div><p class="small">Yaw convention: Minecraft-style horizontal direction, with 0° toward +Z and 90° toward −X. Verify the direction convention for your cannon mount.</p></section>
-<section class="panel"><h2>4. Calibration</h2><p>Enter the measured range from a test shot at a known charge. The scale factor adjusts the simple range estimate for later shots.</p><div class="grid">
-<label>Test charge (units)<input id="testCharge" type="number" min="0.1" step="0.1" value="4"></label><label>Measured range (blocks)<input id="testRange" type="number" min="0" step="0.1" value="100"></label><label>Estimated base speed<input id="speed" type="number" min="0.1" step="0.1" value="2"></label><label>Gravity<input id="gravity" type="number" min="0.01" step="0.01" value="0.08"></label>
-</div><button onclick="calibrate()">Apply calibration</button><p id="calibrationStatus" class="small">No calibration applied yet.</p></section>
-<section class="panel"><h2>5. Save your setup</h2><div class="actions"><button onclick="saveSetup()">Save settings to JSON</button><button onclick="document.getElementById('loadFile').click()">Load settings JSON</button><input id="loadFile" type="file" accept=".json,application/json" hidden onchange="loadSetup(event)"></div></section>
-<p class="warn small">Important: CBC projectile behavior can vary with cannon construction, barrel length, projectile type, propellant, and game/mod version. This is a simplified idealized model, not verified CBC physics. The 50°–70° band is a medium-high-arc heuristic; it cannot guarantee obstacle clearance without terrain/obstacle height data. A 3-block barrel is assumed only as a reference. Calibrate in your actual world.</p>
+:root{color-scheme:dark;--bg:#101820;--panel:#192633;--panel2:#213342;--line:#34495a;--text:#edf4f8;--muted:#b1c0cb;--accent:#8ed4b5;--accent2:#c4ead8;--warn:#e6bd70;--danger:#ef9b9b}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#101820,#121e29 55%,#101820);color:var(--text);font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(1080px,100%);margin:auto;padding:30px 18px 60px}
+header{margin-bottom:24px}
+.eyebrow{color:var(--accent);font-size:.78rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+h1{font-size:clamp(1.8rem,4vw,2.55rem);line-height:1.12;margin:7px 0 10px}
+h2{font-size:1.22rem;margin:0 0 14px}
+h3{font-size:1rem;margin:0 0 8px}
+p{color:var(--muted);margin:8px 0}
+.subhead{max-width:760px;font-size:1.02rem}
+.version{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;color:var(--muted);font-size:.8rem;margin-top:10px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.panel{background:rgba(25,38,51,.96);border:1px solid var(--line);border-radius:16px;padding:20px;margin:16px 0;box-shadow:0 8px 28px #0002}
+.section-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.section-head h2{margin:0}
+.step{display:grid;place-items:center;flex:0 0 28px;height:28px;border-radius:9px;background:var(--panel2);color:var(--accent);font-weight:800;font-size:.85rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:13px}
+label{display:block;color:var(--muted);font-size:.88rem;font-weight:600}
+input,select{display:block;width:100%;margin-top:5px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:#0e1821;color:var(--text);font:inherit;min-width:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.field-label{display:flex;align-items:center;gap:6px;min-height:24px}
+.info{width:19px;height:19px;min-width:19px;padding:0;margin:0;border:1px solid #658071;border-radius:50%;background:#263e39;color:var(--accent2);font-size:.75rem;font-weight:800;line-height:17px;cursor:pointer}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button.primary,button.secondary,button.danger{border:0;border-radius:9px;padding:11px 15px;font:inherit;font-weight:750;cursor:pointer}
+button.primary{background:var(--accent);color:#10231c}
+button.primary:hover{background:var(--accent2)}
+button.secondary{background:#2a3d4d;color:var(--text);border:1px solid #496073}
+button.secondary:hover{background:#344c5e}
+button.danger{background:#492d32;color:#ffd8d8;border:1px solid #71434a}
+button:disabled{opacity:.5;cursor:not-allowed}
+.note{border-left:3px solid var(--accent);padding:8px 12px;background:#1c302e;border-radius:0 8px 8px 0;font-size:.9rem}
+.warning{border-left:3px solid var(--warn);padding:8px 12px;background:#332d22;border-radius:0 8px 8px 0;font-size:.88rem}
+.muted{font-size:.87rem}
+.small{font-size:.8rem}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.metric{background:#101b25;border:1px solid var(--line);border-radius:12px;padding:13px}
+.metric span{display:block;color:var(--muted);font-size:.78rem}
+.metric strong{display:block;color:var(--accent);font-size:1.25rem;margin-top:3px;overflow-wrap:anywhere}
+.result-details{margin-top:13px;padding:13px;border-radius:10px;background:#101b25;color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.86rem}
+th{color:var(--muted);font-weight:650}
+td input{min-width:76px;margin:0;padding:8px}
+.table-wrap{overflow-x:auto}
+details{border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-top:14px;background:#14212c}
+summary{cursor:pointer;font-weight:700;color:var(--text)}
+details .grid{margin-top:13px}
+.status{margin-top:12px;padding:10px 12px;background:#101b25;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:.9rem}
+.status.good{border-color:#4b8068;color:#c9f1dc}
+.status.bad{border-color:#89545a;color:#ffd3d3}
+footer{color:var(--muted);font-size:.8rem;margin-top:22px}
+#helpDialog{max-width:480px;width:calc(100% - 32px);border:1px solid #557061;border-radius:15px;background:#1a2a36;color:var(--text);padding:22px;box-shadow:0 18px 70px #0009}
+#helpDialog::backdrop{background:#000a}
+#helpDialog p{margin:10px 0 16px}
+@media(max-width:560px){main{padding:22px 12px 42px}.panel{padding:15px}.actions button{width:100%}th,td{padding:7px 5px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">Create Big Cannons · aiming tool</div>
+<h1>Ballistics Calculator</h1>
+<p class="subhead">Plan a shot from cannon coordinates to target coordinates. This version uses the CBC 5.11.7 projectile gravity and drag model, then uses your test shots to calibrate muzzle speed for your cannon.</p>
+<div class="version"><span class="dot"></span> Physics profile: CBC 5.11.7 · Minecraft 1.21.1</div>
+</header>
+
+<section class="panel">
+<div class="section-head"><span class="step">1</span><h2>Cannon and target</h2><button class="info" type="button" data-title="Coordinates" data-help="Enter the cannon muzzle position and the target position in Minecraft world coordinates. Use the same coordinate convention for both. The calculator uses X, Y, and Z; Y is height." onclick="showInfo(this)" aria-label="Coordinate help">i</button></div>
+<div class="grid">
+<label>Cannon X<input id="cx" type="number" value="0" step="any"></label>
+<label>Cannon Y<input id="cy" type="number" value="64" step="any"></label>
+<label>Cannon Z<input id="cz" type="number" value="0" step="any"></label>
+<label>Target X<input id="tx" type="number" value="0" step="any"></label>
+<label>Target Y<input id="ty" type="number" value="64" step="any"></label>
+<label>Target Z<input id="tz" type="number" value="100" step="any"></label>
+</div>
+<p class="muted">Use the muzzle exit as the cannon position, not the back of the breech.</p>
+</section>
+
+<section class="panel">
+<div class="section-head"><span class="step">2</span><h2>Projectile and shot preferences</h2><button class="info" type="button" data-title="Projectile type" data-help="Choose the projectile you are firing. CBC 5.11.7 gives AP Shell, HE Shell, AP Shot, and Solid Shot the same default flight gravity and linear drag values in the standard data pack. Their mass and impact behavior differ, but mass is not part of CBC's drag-force calculation." onclick="showInfo(this)" aria-label="Projectile help">i</button></div>
+<div class="grid">
+<label><span class="field-label">Projectile type <button class="info" type="button" data-title="Projectile type" data-help="AP Shell and HE Shell have different impact/fuze properties, but both use gravity -0.05 and drag 0.01 with linear drag in the standard CBC 5.11.7 data. AP Shot and Solid Shot use those same flight values too." onclick="showInfo(this)">i</button></span>
+<select id="projectile" onchange="applyProjectilePreset()">
+<option value="ap_shell">AP Shell</option><option value="he_shell">HE Shell</option><option value="ap_shot">AP Shot</option><option value="shot">Solid Shot</option>
+</select></label>
+<label><span class="field-label">Preferred high-arc pitch <button class="info" type="button" data-title="Preferred pitch" data-help="This is the preferred conventional elevation angle above horizontal. The calculator looks for a high-arc solution near this value. It defaults to 60 degrees, within a medium-high 50–70 degree band." onclick="showInfo(this)">i</button></span><input id="preferredAngle" type="number" min="10" max="85" step="1" value="60"></label>
+<label><span class="field-label">Maximum powder charges <button class="info" type="button" data-title="Maximum charges" data-help="The calculator tests integer charge counts from 1 up to this limit and chooses the lowest charge that can reach the target on a suitable high arc. This assumes launch speed scales linearly with charge count; real cannon and propellant setups should be checked against additional calibration shots." onclick="showInfo(this)">i</button></span><input id="maxCharges" type="number" min="1" max="32" step="1" value="16"></label>
+</div>
+<details>
+<summary>Advanced CBC physics settings</summary>
+<p class="muted">Defaults below are from the standard CBC 5.11.7 projectile data and Overworld dimension data. Change them only if your datapack or dimension changes these values.</p>
+<div class="grid">
+<label><span class="field-label">Gravity strength <button class="info" type="button" data-title="Gravity strength" data-help="CBC projectile data stores gravity as -0.05 blocks per tick squared for these standard projectiles. This page displays the positive magnitude, then applies it downward in the simulation." onclick="showInfo(this)">i</button></span><input id="gravity" type="number" min="0" step="0.001" value="0.05"></label>
+<label><span class="field-label">Projectile drag <button class="info" type="button" data-title="Projectile drag" data-help="CBC 5.11.7 uses a projectile-specific drag coefficient. AP Shell, HE Shell, AP Shot, and Solid Shot use 0.01 in the standard data. CBC multiplies this by speed and the dimension drag multiplier; quadratic drag multiplies by speed once more." onclick="showInfo(this)">i</button></span><input id="drag" type="number" min="0" step="0.001" value="0.01"></label>
+<label><span class="field-label">Dimension gravity multiplier <button class="info" type="button" data-title="Dimension gravity multiplier" data-help="The standard Overworld dimension file uses 1.0. Other dimensions or datapacks can override it. This multiplies the projectile gravity value." onclick="showInfo(this)">i</button></span><input id="gravityMult" type="number" min="0" step="0.01" value="1"></label>
+<label><span class="field-label">Dimension drag multiplier <button class="info" type="button" data-title="Dimension drag multiplier" data-help="The standard Overworld dimension file uses 1.0. This multiplies projectile drag. Fluids add their own drag in CBC; this calculator currently models shots through air, not underwater shots." onclick="showInfo(this)">i</button></span><input id="dragMult" type="number" min="0" step="0.01" value="1"></label>
+<label><span class="field-label">Quadratic drag <button class="info" type="button" data-title="Quadratic drag" data-help="The selected standard CBC 5.11.7 projectiles use linear drag (false). If enabled, CBC multiplies the drag force by speed a second time." onclick="showInfo(this)">i</button></span><select id="quadratic"><option value="false">Linear (CBC default)</option><option value="true">Quadratic</option></select></label>
+</div>
+<div class="actions"><button class="secondary" type="button" onclick="applyProjectilePreset()">Restore selected projectile defaults</button></div>
+</details>
+<div class="actions"><button class="primary" type="button" onclick="calculate()">Calculate aim</button></div>
+</section>
+
+<section class="panel">
+<div class="section-head"><span class="step">3</span><h2>Recommended aim</h2><button class="info" type="button" data-title="Reading the results" data-help="Yaw is the horizontal direction using the Minecraft-style convention shown below. Pitch is conventional elevation above horizontal: 0 degrees is level and 90 degrees is straight up. Your cannon's display may use a different convention; if it shows 90 degrees for level, convert using displayed angle = 90 - pitch." onclick="showInfo(this)">i</button></div>
+<div id="results" class="status" aria-live="polite">Calibrate your cannon in section 4, then enter the target coordinates and calculate.</div>
+<p class="small">Yaw convention: 0° points toward +Z; 90° points toward −X. Pitch here is conventional elevation: 0° = horizontal. If your CBC cannon UI displays 90° as horizontal, its displayed angle is 90° minus the pitch shown here.</p>
+</section>
+
+<section class="panel">
+<div class="section-head"><span class="step">4</span><h2>Calibrate using test shots</h2><button class="info" type="button" data-title="How calibration works" data-help="Fire at least two test shots using the same cannon, projectile, and charge count. A horizontal shot is 0 degrees in physics convention (even if your cannon UI calls it 90 degrees); the second can be 45 degrees. Enter each measured horizontal range and landing height relative to the muzzle. Flight time is optional. The calculator fits the muzzle speed that best matches all entered ranges using CBC's gravity and drag equations." onclick="showInfo(this)">i</button></div>
+<p>Use the same cannon, projectile, and powder charge for your calibration shots. A level shot and a 45° shot make a useful pair.</p>
+<div class="note"><strong>Angle conversion:</strong> Enter physics elevation here: <strong>0° = horizontal</strong>, <strong>45° = 45° above horizontal</strong>. If your cannon's display calls horizontal 90°, enter 0° in this table.</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Shot</th><th>Charge</th><th>Elevation °</th><th>Range (blocks)</th><th>Landing ΔY*</th><th>Time (s, optional)</th><th></th></tr></thead>
+<tbody id="calibrationRows">
+<tr><td>1</td><td><input class="shot-charge" type="number" min="1" step="1" value="4" aria-label="Shot 1 charge"></td><td><input class="shot-angle" type="number" min="0" max="89" step="0.5" value="0" aria-label="Shot 1 angle"></td><td><input class="shot-range" type="number" min="0" step="any" placeholder="e.g. 120" aria-label="Shot 1 range"></td><td><input class="shot-height" type="number" step="any" value="-1" aria-label="Shot 1 landing height delta"></td><td><input class="shot-time" type="number" min="0" step="any" placeholder="Optional" aria-label="Shot 1 flight time"></td><td><button class="danger" type="button" onclick="removeShot(this)" aria-label="Remove shot 1">×</button></td></tr>
+<tr><td>2</td><td><input class="shot-charge" type="number" min="1" step="1" value="4" aria-label="Shot 2 charge"></td><td><input class="shot-angle" type="number" min="0" max="89" step="0.5" value="45" aria-label="Shot 2 angle"></td><td><input class="shot-range" type="number" min="0" step="any" placeholder="e.g. 180" aria-label="Shot 2 range"></td><td><input class="shot-height" type="number" step="any" value="-1" aria-label="Shot 2 landing height delta"></td><td><input class="shot-time" type="number" min="0" step="any" placeholder="Optional" aria-label="Shot 2 flight time"></td><td><button class="danger" type="button" onclick="removeShot(this)" aria-label="Remove shot 2">×</button></td></tr>
+</tbody>
+</table>
+</div>
+<p class="small">*Landing ΔY = landing height minus muzzle height. For example, -1 means the projectile lands one block below the muzzle. A truly horizontal shot needs a lower landing height to give the projectile room to fall.</p>
+<div class="actions">
+<button class="secondary" type="button" onclick="addShot()">Add another test shot</button>
+<button class="primary" type="button" onclick="calibrate()">Fit calibration</button>
+<button class="secondary" type="button" onclick="clearCalibration()">Clear test data</button>
+</div>
+<div id="calibrationStatus" class="status" aria-live="polite">Not calibrated yet. Enter at least two measured test shots.</div>
+<p class="warning">The fitted value is an effective muzzle speed for your cannon and charge setup. The calculator currently assumes speed scales linearly with charge count when predicting other charges. If your setup does not follow that approximation, add calibration shots at additional charge counts and compare the fit carefully.</p>
+</section>
+
+<section class="panel">
+<div class="section-head"><span class="step">5</span><h2>Save or load your setup</h2><button class="info" type="button" data-title="Save and load" data-help="Save downloads a JSON file containing coordinates, projectile physics settings, calibration test shots, and the fitted speed. Load restores those settings later or on another device. The file stays on your device unless you choose to share it." onclick="showInfo(this)">i</button></div>
+<div class="actions">
+<button class="primary" type="button" onclick="saveSetup()">Save setup to JSON</button>
+<button class="secondary" type="button" onclick="document.getElementById('loadFile').click()">Load setup JSON</button>
+<button class="secondary" type="button" onclick="resetSetup()">Reset page</button>
+<input id="loadFile" type="file" accept=".json,application/json" hidden onchange="loadSetup(event)">
+</div>
+</section>
+
+<footer>
+CBC physics reference: Create Big Cannons 5.11.7 standard projectile and Overworld data. The simulator reproduces the projectile's per-tick gravity/drag integration for flight through air. It does not model cannon obstruction, terrain collisions, fluids, wind, penetration, or every possible custom datapack. Always verify the suggested aim with an in-game test.
+</footer>
 </main>
+
+<dialog id="helpDialog">
+<h3 id="helpTitle">Help</h3>
+<p id="helpText"></p>
+<div class="actions"><button class="primary" type="button" onclick="document.getElementById('helpDialog').close()">Got it</button></div>
+</dialog>
+
 <script>
-let calibration=1;
-const n=id=>Number(document.getElementById(id).value);
-function solveArcs(range,height,speed,g){
- if(range<=0||speed<=0||g<=0)return null;
- const disc=speed**4-g*(g*range**2+2*height*speed**2);
- if(disc<0)return null;
- const root=Math.sqrt(Math.max(0,disc));
- const low=Math.atan((speed**2-root)/(g*range))*180/Math.PI;
- const high=Math.atan((speed**2+root)/(g*range))*180/Math.PI;
- const flight=range/(speed*Math.cos(high*Math.PI/180));
- return {low,high,flight};
+let baseSpeedPerCharge = null;
+let calibrationFit = null;
+const byId = id => document.getElementById(id);
+const num = id => Number(byId(id).value);
+const projectilePresets = {
+  ap_shell:{gravity:0.05,drag:0.01,quadratic:false},
+  he_shell:{gravity:0.05,drag:0.01,quadratic:false},
+  ap_shot:{gravity:0.05,drag:0.01,quadratic:false},
+  shot:{gravity:0.05,drag:0.01,quadratic:false}
+};
+function showInfo(button){
+  byId('helpTitle').textContent=button.dataset.title||'Help';
+  byId('helpText').textContent=button.dataset.help||'';
+  byId('helpDialog').showModal();
+}
+function applyProjectilePreset(){
+  const preset=projectilePresets[byId('projectile').value];
+  byId('gravity').value=preset.gravity;
+  byId('drag').value=preset.drag;
+  byId('quadratic').value=String(preset.quadratic);
+}
+function physics(){
+  return {g:num('gravity')*num('gravityMult'),drag:num('drag')*num('dragMult'),quadratic:byId('quadratic').value==='true'};
+}
+function simulateRange(initialSpeed,angleDeg,landingY,physicsValues,maxTicks){
+  const rad=angleDeg*Math.PI/180;
+  let vx=initialSpeed*Math.cos(rad),vy=initialSpeed*Math.sin(rad),x=0,y=0;
+  const max=maxTicks||2400;
+  for(let tick=0;tick<max;tick++){
+    const speed=Math.hypot(vx,vy);
+    if(speed<0.00001)return null;
+    let dragForce=physicsValues.drag*speed;
+    if(physicsValues.quadratic)dragForce*=speed;
+    dragForce=Math.min(dragForce,speed);
+    const ax=-(vx/speed)*dragForce;
+    const ay=-(vy/speed)*dragForce-physicsValues.g;
+    const nx=x+vx+0.5*ax;
+    const ny=y+vy+0.5*ay;
+    const nvx=vx+ax,nvy=vy+ay;
+    if(y>landingY && ny<=landingY && nvy<0){
+      const fraction=(y-landingY)/(y-ny);
+      return {range:x+(nx-x)*fraction,timeSeconds:(tick+fraction)/20};
+    }
+    x=nx;y=ny;vx=nvx;vy=nvy;
+    if(y < landingY-500 && vy<0)return null;
+  }
+  return null;
+}
+function readShots(){
+  return Array.from(byId('calibrationRows').rows).map(row=>({
+    charge:Number(row.querySelector('.shot-charge').value),
+    angle:Number(row.querySelector('.shot-angle').value),
+    range:Number(row.querySelector('.shot-range').value),
+    height:Number(row.querySelector('.shot-height').value),
+    time:Number(row.querySelector('.shot-time').value)
+  })).filter(s=>Number.isFinite(s.charge)&&s.charge>0&&Number.isFinite(s.angle)&&s.angle>=0&&s.angle<90&&Number.isFinite(s.range)&&s.range>0&&Number.isFinite(s.height));
+}
+function fitSpeed(shots,phys){
+  const objective=logSpeed=>{
+    const base=Math.exp(logSpeed);
+    let score=0;
+    for(const shot of shots){
+      const predicted=simulateRange(base*shot.charge,shot.angle,shot.height,phys,3600);
+      if(!predicted)return 1e6;
+      const error=(predicted.range-shot.range)/Math.max(shot.range,1);
+      score+=error*error;
+    }
+    return score/shots.length;
+  };
+  let left=Math.log(0.005),right=Math.log(200);
+  const ratio=(Math.sqrt(5)-1)/2;
+  let c=right-ratio*(right-left),d=left+ratio*(right-left);
+  let fc=objective(c),fd=objective(d);
+  for(let i=0;i<90;i++){
+    if(fc<fd){right=d;d=c;fd=fc;c=right-ratio*(right-left);fc=objective(c);}
+    else{left=c;c=d;fc=fd;d=left+ratio*(right-left);fd=objective(d);}
+  }
+  const base=Math.exp((left+right)/2);
+  return {base,score:objective(Math.log(base))};
+}
+function addShot(data){
+  const body=byId('calibrationRows');
+  const index=body.rows.length+1;
+  const tr=document.createElement('tr');
+  const shot=data||{charge:4,angle:30,range:'',height:-1,time:''};
+  tr.innerHTML='<td>'+index+'</td>'+
+    '<td><input class="shot-charge" type="number" min="1" step="1" value="'+shot.charge+'" aria-label="Shot '+index+' charge"></td>'+
+    '<td><input class="shot-angle" type="number" min="0" max="89" step="0.5" value="'+shot.angle+'" aria-label="Shot '+index+' angle"></td>'+
+    '<td><input class="shot-range" type="number" min="0" step="any" value="'+(shot.range??'')+'" placeholder="e.g. 120" aria-label="Shot '+index+' range"></td>'+
+    '<td><input class="shot-height" type="number" step="any" value="'+shot.height+'" aria-label="Shot '+index+' landing height delta"></td>'+
+    '<td><input class="shot-time" type="number" min="0" step="any" value="'+(shot.time??'')+'" placeholder="Optional" aria-label="Shot '+index+' flight time"></td>'+
+    '<td><button class="danger" type="button" onclick="removeShot(this)" aria-label="Remove shot '+index+'">×</button></td>';
+  body.appendChild(tr);
+  renumberShots();
+}
+function removeShot(button){
+  const body=byId('calibrationRows');
+  if(body.rows.length<=2){alert('Keep at least two test-shot rows. You can clear their values instead.');return;}
+  button.closest('tr').remove();
+  renumberShots();
+}
+function renumberShots(){
+  Array.from(byId('calibrationRows').rows).forEach((row,i)=>{
+    row.cells[0].textContent=String(i+1);
+    row.querySelectorAll('input').forEach(input=>{
+      const kind=input.className.replace('shot-','');
+      input.setAttribute('aria-label','Shot '+(i+1)+' '+kind);
+    });
+  });
+}
+function calibrate(){
+  const shots=readShots();
+  if(shots.length<2){byId('calibrationStatus').className='status bad';byId('calibrationStatus').textContent='Enter at least two rows with a charge, angle, measured range, and landing-height difference.';return;}
+  const phys=physics();
+  if(phys.g<=0||phys.drag<0){byId('calibrationStatus').className='status bad';byId('calibrationStatus').textContent='Gravity must be greater than zero and drag cannot be negative.';return;}
+  const fit=fitSpeed(shots,phys);
+  if(!Number.isFinite(fit.base)||fit.score>0.25){byId('calibrationStatus').className='status bad';byId('calibrationStatus').textContent='Could not find a consistent speed for these shots. Check the ranges, angles, landing heights, projectile type, and that all shots used the same cannon.';return;}
+  baseSpeedPerCharge=fit.base;
+  const rows=shots.map(s=>{
+    const pred=simulateRange(fit.base*s.charge,s.angle,s.height,phys,3600);
+    const pct=pred?((pred.range-s.range)/s.range*100):NaN;
+    return 'Shot at '+s.angle+'° / '+s.charge+' charges: predicted '+(pred?pred.range.toFixed(1):'—')+' blocks ('+(Number.isFinite(pct)?(pct>0?'+':'')+pct.toFixed(1)+'%':'no solution')+')';
+  });
+  const times=shots.filter(s=>s.time>0).map(s=>{
+    const pred=simulateRange(fit.base*s.charge,s.angle,s.height,phys,3600);
+    return pred?'Measured '+s.time.toFixed(2)+' s; model '+pred.timeSeconds.toFixed(2)+' s':'';
+  }).filter(Boolean);
+  calibrationFit={baseSpeedPerCharge:fit.base,score:fit.score,shots};
+  byId('calibrationStatus').className='status good';
+  byId('calibrationStatus').innerHTML='<strong>Calibration fitted.</strong><br>Estimated speed at one charge: '+fit.base.toFixed(4)+' blocks/tick.<br>Average relative range error: '+(Math.sqrt(fit.score)*100).toFixed(1)+'%.<br>'+rows.join('<br>')+(times.length?'<br>'+times.join('<br>'):'')+'<br><span class="small">Flight time is only a cross-check; the fit used measured ranges.</span>';
+  calculate();
+}
+function findAngles(targetRange,landingY,speed,phys){
+  const samples=[];
+  for(let angle=1;angle<=89;angle+=1){
+    const hit=simulateRange(speed,angle,landingY,phys,3600);
+    if(hit)samples.push({angle,range:hit.range,time:hit.timeSeconds});
+  }
+  const roots=[];
+  for(let i=1;i<samples.length;i++){
+    const a=samples[i-1],b=samples[i];
+    const da=a.range-targetRange,db=b.range-targetRange;
+    if(da===0){roots.push(a);continue;}
+    if(da*db>0)continue;
+    let lo=a.angle,hi=b.angle;
+    let flo=da;
+    for(let j=0;j<22;j++){
+      const mid=(lo+hi)/2;
+      const hit=simulateRange(speed,mid,landingY,phys,3600);
+      if(!hit)break;
+      const fm=hit.range-targetRange;
+      if(flo*fm<=0)hi=mid;
+      else{lo=mid;flo=fm;}
+    }
+    const angle=(lo+hi)/2;
+    const hit=simulateRange(speed,angle,landingY,phys,3600);
+    if(hit && !roots.some(r=>Math.abs(r.angle-angle)<0.2))roots.push({angle,range:hit.range,time:hit.timeSeconds});
+  }
+  return roots.sort((a,b)=>a.angle-b.angle);
 }
 function calculate(){
- const dx=n('tx')-n('cx'),dy=n('ty')-n('cy'),dz=n('tz')-n('cz');
- const horizontal=Math.hypot(dx,dz),distance=Math.hypot(horizontal,dy);
- const yaw=((Math.atan2(-dx,dz)*180/Math.PI)%360+360)%360;
- const g=n('gravity'),baseSpeed=n('speed')*calibration;
- const preferred=Math.min(70,Math.max(50,n('preferredAngle')||60));
- const maxCharges=Math.min(32,Math.max(1,Math.floor(n('maxCharges')||16)));
- if(horizontal===0){document.getElementById('results').innerHTML='<p>Target is directly above or below the cannon. This horizontal trajectory solver needs a non-zero X/Z distance.</p>';return;}
- if(baseSpeed<=0||g<=0){document.getElementById('results').innerHTML='<p>Enter positive speed and gravity values in Calibration.</p>';return;}
- let candidates=[];
- for(let charge=1;charge<=maxCharges;charge++){
-  const arcs=solveArcs(horizontal,dy,baseSpeed*charge,g);
-  if(arcs)candidates.push({charge,...arcs});
- }
- if(!candidates.length){document.getElementById('results').innerHTML='<p>No solution found up to '+maxCharges+' powder charges. Increase the maximum charge or check your calibration and coordinates.</p>';return;}
- const inBand=candidates.filter(c=>c.high>=50&&c.high<=70);
- let chosen;
- if(inBand.length){chosen=inBand[0];}
- else {chosen=candidates.reduce((a,b)=>Math.abs(a.high-preferred)<=Math.abs(b.high-preferred)?a:b);}
- const exactBand=inBand.includes(chosen);
- document.getElementById('results').innerHTML=
- '<p class="result">Recommended yaw: '+yaw.toFixed(2)+'°</p>'+
- '<p class="result">Recommended pitch: '+chosen.high.toFixed(2)+'° (medium-high arc)</p>'+
- '<p class="result">Minimum recommended charge: '+chosen.charge+' powder charge'+(chosen.charge===1?'':'s')+'</p>'+
- '<p>Horizontal distance: '+horizontal.toFixed(2)+' blocks<br>3D distance: '+distance.toFixed(2)+' blocks<br>Estimated flight time: '+chosen.flight.toFixed(2)+' s<br>Low-arc option at the same charge: '+chosen.low.toFixed(2)+'°</p>'+
- '<p class="small">'+(exactBand?'Selected the lowest whole-number charge with a high-arc solution between 50° and 70°, closest to your preferred angle of '+preferred+'°.':'No candidate landed in the 50°–70° medium-high band; selected the available charge/arc closest to '+preferred+'°. Consider raising the max charge or checking calibration.')+'</p>'+
- '<p class="small">The high arc is selected even when a low arc could also reach with that same charge.</p>';
+  const result=byId('results');
+  if(baseSpeedPerCharge===null){result.className='status bad';result.textContent='Calibrate first in section 4. The calculator needs a measured muzzle-speed estimate for your cannon.';return;}
+  const dx=num('tx')-num('cx'),dy=num('ty')-num('cy'),dz=num('tz')-num('cz');
+  const horizontal=Math.hypot(dx,dz),distance=Math.hypot(horizontal,dy);
+  const yaw=((Math.atan2(-dx,dz)*180/Math.PI)%360+360)%360;
+  const preferred=Math.min(85,Math.max(10,num('preferredAngle')||60));
+  const maxCharges=Math.min(32,Math.max(1,Math.floor(num('maxCharges')||16)));
+  const phys=physics();
+  if(horizontal<0.001){result.className='status bad';result.textContent='The target is directly above or below the cannon. This version needs a non-zero horizontal X/Z distance.';return;}
+  if(phys.g<=0||phys.drag<0){result.className='status bad';result.textContent='Check the advanced gravity and drag settings.';return;}
+  const candidates=[];
+  for(let charge=1;charge<=maxCharges;charge++){
+    const roots=findAngles(horizontal,dy,baseSpeedPerCharge*charge,phys);
+    if(roots.length)candidates.push({charge,roots});
+  }
+  if(!candidates.length){result.className='status bad';result.textContent='No trajectory reached the target within '+maxCharges+' charges. Increase the charge limit, recalibrate, or check the target height and coordinates.';return;}
+  const all=candidates.map(c=>({...c,high:c.roots[c.roots.length-1],low:c.roots[0]}));
+  const preferredCandidates=all.filter(c=>c.high.angle>=50&&c.high.angle<=70);
+  let chosen;
+  if(preferredCandidates.length)chosen=preferredCandidates[0];
+  else chosen=all.reduce((best,c)=>Math.abs(c.high.angle-preferred)<Math.abs(best.high.angle-preferred)?c:best);
+  result.className='status';
+  result.innerHTML='<div class="result-grid">'+
+    '<div class="metric"><span>Recommended yaw</span><strong>'+yaw.toFixed(2)+'°</strong></div>'+
+    '<div class="metric"><span>Recommended pitch</span><strong>'+chosen.high.angle.toFixed(2)+'°</strong></div>'+
+    '<div class="metric"><span>Powder charge</span><strong>'+chosen.charge+'</strong></div>'+
+    '<div class="metric"><span>Estimated flight time</span><strong>'+chosen.high.time.toFixed(2)+' s</strong></div>'+
+    '</div><div class="result-details">Horizontal distance: '+horizontal.toFixed(2)+' blocks · 3D distance: '+distance.toFixed(2)+' blocks<br>Low-arc option at the same charge: '+chosen.low.angle.toFixed(2)+'°<br>Estimated muzzle speed at this charge: '+(baseSpeedPerCharge*chosen.charge).toFixed(3)+' blocks/tick<br>'+
+    (preferredCandidates.length?'Selected the lowest charge with a high-arc solution in the 50°–70° band.':'No solution was in the 50°–70° band; selected the available high arc closest to '+preferred+'°.')+
+    '</div>';
 }
-function calibrate(){const c=n('testCharge'),r=n('testRange'),s=n('speed'),g=n('gravity');if(c<=0||r<=0||s<=0||g<=0){alert('Enter positive values for test charge, measured range, base speed, and gravity.');return;}calibration=Math.sqrt(r*g)/(s*c);document.getElementById('calibrationStatus').textContent='Calibration factor applied: '+calibration.toFixed(4)+'. This treats your measured test range as an approximate 45° reference; recalculate your shot.';}
-function values(){const ids=['cx','cy','cz','tx','ty','tz','preferredAngle','maxCharges','testCharge','testRange','speed','gravity'];const o={};ids.forEach(id=>o[id]=n(id));o.calibration=calibration;return o;}
-function saveSetup(){const blob=new Blob([JSON.stringify(values(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cbc-ballistics-setup.json';a.click();URL.revokeObjectURL(a.href);}
-function loadSetup(e){const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{try{const o=JSON.parse(reader.result);Object.keys(o).forEach(k=>{const el=document.getElementById(k);if(el)el.value=o[k];});if(Number.isFinite(o.calibration))calibration=o.calibration;document.getElementById('calibrationStatus').textContent='Settings loaded.';calculate();}catch(err){alert('That file is not a valid calculator settings JSON.');}};reader.readAsText(f);}
-</script></body></html>
+function clearCalibration(){
+  byId('calibrationRows').innerHTML='';
+  addShot({charge:4,angle:0,range:'',height:-1,time:''});
+  addShot({charge:4,angle:45,range:'',height:-1,time:''});
+  baseSpeedPerCharge=null;calibrationFit=null;
+  byId('calibrationStatus').className='status';
+  byId('calibrationStatus').textContent='Calibration cleared. Enter at least two measured test shots.';
+  byId('results').className='status';
+  byId('results').textContent='Calibrate your cannon in section 4, then enter the target coordinates and calculate.';
+}
+function collectValues(){
+  return {
+    version:'cbc-ballistics-2',
+    coordinates:{cx:num('cx'),cy:num('cy'),cz:num('cz'),tx:num('tx'),ty:num('ty'),tz:num('tz')},
+    projectile:byId('projectile').value,
+    preferredAngle:num('preferredAngle'),maxCharges:num('maxCharges'),
+    physics:{gravity:num('gravity'),drag:num('drag'),gravityMult:num('gravityMult'),dragMult:num('dragMult'),quadratic:byId('quadratic').value},
+    shots:Array.from(byId('calibrationRows').rows).map(row=>({
+      charge:Number(row.querySelector('.shot-charge').value),angle:Number(row.querySelector('.shot-angle').value),
+      range:row.querySelector('.shot-range').value===''?null:Number(row.querySelector('.shot-range').value),
+      height:Number(row.querySelector('.shot-height').value),
+      time:row.querySelector('.shot-time').value===''?null:Number(row.querySelector('.shot-time').value)
+    })),
+    baseSpeedPerCharge,calibrationFit
+  };
+}
+function saveSetup(){
+  const blob=new Blob([JSON.stringify(collectValues(),null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='cbc-ballistics-setup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function loadSetup(event){
+  const file=event.target.files&&event.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(reader.result);
+      const c=data.coordinates||data;
+      ['cx','cy','cz','tx','ty','tz'].forEach(id=>{if(c[id]!==undefined)byId(id).value=c[id];});
+      if(data.projectile&&projectilePresets[data.projectile])byId('projectile').value=data.projectile;
+      if(data.preferredAngle!==undefined)byId('preferredAngle').value=data.preferredAngle;
+      if(data.maxCharges!==undefined)byId('maxCharges').value=data.maxCharges;
+      if(data.physics){
+        ['gravity','drag','gravityMult','dragMult'].forEach(id=>{if(data.physics[id]!==undefined)byId(id).value=data.physics[id];});
+        if(data.physics.quadratic!==undefined)byId('quadratic').value=String(data.physics.quadratic);
+      }
+      if(Array.isArray(data.shots)&&data.shots.length){
+        byId('calibrationRows').innerHTML='';
+        data.shots.forEach(s=>addShot({charge:s.charge,angle:s.angle,range:s.range??'',height:s.height,time:s.time??''}));
+      }
+      baseSpeedPerCharge=Number.isFinite(data.baseSpeedPerCharge)?data.baseSpeedPerCharge:null;
+      calibrationFit=data.calibrationFit||null;
+      if(baseSpeedPerCharge!==null){
+        byId('calibrationStatus').className='status good';
+        byId('calibrationStatus').textContent='Saved calibration loaded. Refit if you change the projectile or advanced physics settings.';
+      }else{
+        byId('calibrationStatus').className='status';
+        byId('calibrationStatus').textContent='Settings loaded. Enter test-shot ranges and fit calibration.';
+      }
+      calculate();
+    }catch(error){alert('That file could not be read as a valid CBC calculator setup.');}
+    event.target.value='';
+  };
+  reader.readAsText(file);
+}
+function resetSetup(){
+  if(!confirm('Reset all coordinates, calibration, and settings?'))return;
+  ['cx','cz'].forEach(id=>byId(id).value=0);
+  byId('cy').value=64;byId('tx').value=0;byId('ty').value=64;byId('tz').value=100;
+  byId('projectile').value='ap_shell';byId('preferredAngle').value=60;byId('maxCharges').value=16;
+  byId('gravityMult').value=1;byId('dragMult').value=1;applyProjectilePreset();
+  clearCalibration();
+}
+applyProjectilePreset();
+</script>
+</body>
+</html>
